@@ -267,7 +267,7 @@ function test_http_server(): array
         'XDG_CONFIG_HOME' => $dir,
         'XDG_DATA_HOME' => $dir,
     ];
-    migrate_run(db_connect($db), migrate_files(migrate_sources($root)));
+    migrate_run(db_connect($db), migrate_files(migrate_sources($root, PEIRCE_MODULES)));
     $process = proc_open(
         [PHP_BINARY, 'run', '--config', $root . '/Caddyfile.dev'], // PHP_BINARY is frankenphp
         [0 => ['file', '/dev/null', 'r'], 1 => ['file', $log, 'a'], 2 => ['file', $log, 'a']],

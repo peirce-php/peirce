@@ -5,7 +5,7 @@ declare(strict_types=1);
 /** A fresh, migrated in-memory database. */
 $db = static function (): PDO {
     $pdo = db_connect(':memory:');
-    migrate_run($pdo, migrate_files(migrate_sources(config_root())));
+    migrate_run($pdo, migrate_files(migrate_sources(config_root(), PEIRCE_MODULES)));
     return $pdo;
 };
 $now = 1_800_000_000;
@@ -147,7 +147,7 @@ return [
         mkdir($dir);
         try {
             $db = $dir . '/app.sqlite';
-            migrate_run(db_connect($db), migrate_files(migrate_sources(config_root())));
+            migrate_run(db_connect($db), migrate_files(migrate_sources(config_root(), PEIRCE_MODULES)));
             // The same wiring as public/index.php, then a value stored right before exit.
             $run = test_php(
                 'require "bootstrap.php";'

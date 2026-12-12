@@ -57,29 +57,39 @@ function errors_handle_shutdown(): void
     }
 }
 
+/** Discards any output produced so far and sends the generic error page with status 500. */
+function errors_respond_500(): void
+{
+    errors_respond(500, '500.php');
+}
+
 /**
- * Discards any output produced so far and sends the error page with status 500.
+ * Discards any output produced so far and sends $view (a file in views/) with $status:
+ * inside the default layout, or alone for a partial htmx request.
  * The page goes into a new buffer, so later shutdown functions can still send headers (the session cookie).
  */
-function errors_respond_500(): void
+function errors_respond(int $status, string $view): void
 {
     while (ob_get_level() > 0) {
         ob_end_clean();
     }
     if (!headers_sent()) {
-        http_response_code(500);
+        http_response_code($status);
     }
     ob_start();
-    echo errors_page();
+    echo errors_page($view, http_wants_fragment($_SERVER));
 }
 
-/** Generic error page, inside the default layout. */
-function errors_page(): string
+/** An error page from views/ ($view, default the generic 500 page), inside the default layout unless $fragment. */
+function errors_page(string $view = '500.php', bool $fragment = false): string
 {
     $views = config_root() . '/views/';
     ob_start();
-    require $views . '500.php';
+    require $views . $view;
     $g_content = ob_get_clean();
+    if ($fragment) {
+        return $g_content;
+    }
     ob_start();
     require $views . '_layout.php';
     return ob_get_clean();

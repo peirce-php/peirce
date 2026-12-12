@@ -9,6 +9,7 @@ Stack: FrankenPHP, SQLite, Tailwind 4, htmx 4.
 
 - [Structure](structure.md): directories, bootstrap, request lifecycle, contract with pages
 - [Libraries](libraries.md): reference of the `lib/` functions
+- [Modules](modules.md): how modules are made and loaded, reference of their functions
 - [Migrations](migrations.md): how the database schema evolves
 - [Project CLI](cli.md): the `peirce` command
 - [Tests](test.md): how to write and run them, reference of `lib/test.php`

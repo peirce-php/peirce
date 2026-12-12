@@ -58,10 +58,10 @@ Target structure (parts marked * do not exist yet):
 
 ```
 public/index.php        front controller: require bootstrap → ob_start → switch → layout
-bootstrap.php           the only place with side effects: loads lib/ in an explicit order and registers the error handlers
+bootstrap.php           the only place with side effects: loads lib/, then the modules in PEIRCE_MODULES (D24), registers the error handlers
 lib/                    framework libraries: function definitions only
 peirce                  project CLI (D10), commands in lib/cli.php
-modules/<name>/ *       index.php (pages), functions.php (functions, loaded by the bootstrap), views/
+modules/<name>/         functions.php (loaded by the bootstrap), index.php *, views/ *, migrations/ * (auth: functions only so far)
 views/                  core pages; _layout.php is the default layout
 input.css               Tailwind source; public/css/style.css is generated, never edit it by hand
 Caddyfile.dev           development configuration (D13); production Caddyfile *
@@ -82,7 +82,8 @@ dev/hot-reload/         hot reload JS client, third-party, development only (D14
 - Each page handles **every HTTP method** it receives (page controller): a form and its handling live in the same file.
 - A module receives every request under its prefix and does its own internal switch.
 - Core pages (in `views/`) answer only to their exact path: `/about/x` and `/about/` are 404.
-- The list of modules is explicit: never pass parts of the URL to `require`.
+- The list of modules is explicit: never pass parts of the URL to `require`. `PEIRCE_MODULES` in `bootstrap.php`
+  orders functions and migrations; the switch has its own `case` lines (D24).
 
 ### Contract between front controller and modules/pages
 

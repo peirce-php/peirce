@@ -2,9 +2,10 @@
 
 ```
 public/index.php   front controller: the only HTTP entry point
-bootstrap.php      loads the libraries and registers the error handlers (HTTP and CLI)
+bootstrap.php      loads the libraries and the modules' functions, registers the error handlers (HTTP and CLI)
 lib/               framework libraries: function definitions only
-views/             core pages; _layout.php is the layout, 404.php and 500.php the error pages
+modules/           modules (see modules.md): functions, pages, views, migrations
+views/             core pages; _layout.php is the layout, 403.php, 404.php and 500.php the error pages
 peirce             project CLI
 migrations/        core database migrations (numbered SQL files)
 tests/             tests, mirroring the structure of the code
@@ -15,7 +16,8 @@ Caddyfile.dev      development configuration, same as production except for the 
 ## Bootstrap
 
 `bootstrap.php` is the only file with side effects. It loads the libraries in an explicit order
-(`config`, `log`, `http`, `errors`, `db`, `sess`, `security`) and registers three handlers:
+(`config`, `log`, `http`, `errors`, `db`, `sess`, `security`), then the `functions.php` of every module
+in `PEIRCE_MODULES` (see [Modules](modules.md)), and registers three handlers:
 
 - **errors**: warnings and notices become `ErrorException` (the `@` operator is still respected);
 - **uncaught exceptions**: details go to the log; over HTTP a generic 500 page inside the layout,

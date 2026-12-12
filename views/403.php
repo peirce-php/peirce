@@ -1,2 +1,2 @@
 <h1>Forbidden</h1>
-<p>The request could not be verified. Reload the page and try again.</p>
+<p>You are not allowed to do this. If you were sending a form, reload the page and try again.</p>

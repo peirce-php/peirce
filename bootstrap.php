@@ -3,7 +3,8 @@
 declare(strict_types=1);
 
 /*
- * The only place with side effects (D6): loads the libraries in an explicit order and registers the handlers.
+ * The only place with side effects (D6): loads the libraries and the modules' functions in an explicit order
+ * and registers the handlers.
  * Used by both the front controller and the CLI: nothing here may assume an HTTP request.
  */
 
@@ -14,6 +15,17 @@ require __DIR__ . '/lib/errors.php';
 require __DIR__ . '/lib/db.php';
 require __DIR__ . '/lib/sess.php';
 require __DIR__ . '/lib/security.php';
+
+/**
+ * The project's modules, in dependency order (D24). The same list gives the order of the migrations;
+ * the front controller's switch has its own explicit case lines (D5). Never build it from request data.
+ */
+const PEIRCE_MODULES = ['auth'];
+
+foreach (PEIRCE_MODULES as $module) {
+    require __DIR__ . '/modules/' . $module . '/functions.php';
+}
+unset($module);
 
 set_error_handler(errors_handle_error(...));
 set_exception_handler(errors_handle_exception(...));

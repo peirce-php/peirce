@@ -10,8 +10,12 @@ $tables = static fn(PDO $pdo): array =>
     array_column(db_all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name", [], $pdo), 'name');
 
 return [
-    'migrate_sources starts with the core' => static function (): void {
-        test_assert_same(['core' => '/app/migrations'], migrate_sources('/app'));
+    'migrate_sources starts with the core, then the modules in order' => static function (): void {
+        test_assert_same(['core' => '/app/migrations'], migrate_sources('/app', []));
+        test_assert_same(
+            ['core' => '/app/migrations', 'auth' => '/app/modules/auth/migrations', 'blog' => '/app/modules/blog/migrations'],
+            migrate_sources('/app', ['auth', 'blog']),
+        );
     },
 
     'migrate_files lists sources in order, files sorted by name' => static function () use ($sources): void {
@@ -89,7 +93,7 @@ return [
             );
             $first = $run();
             test_assert_same(0, $first['code'], $first['stderr']);
-            $expected = array_column(migrate_files(migrate_sources(config_root())), 'id');
+            $expected = array_column(migrate_files(migrate_sources(config_root(), PEIRCE_MODULES)), 'id');
             test_assert_same(implode('', array_map(static fn(string $id): string => "Applied $id\n", $expected)) ?: "Nothing to migrate.\n", $first['stdout']);
             test_assert_same("Nothing to migrate.\n", $run()['stdout']);
         } finally {

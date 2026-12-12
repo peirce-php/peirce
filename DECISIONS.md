@@ -229,3 +229,32 @@ Forms print the field with `csrf_field($g_session)`. For htmx, the layout puts
 (static JSON: no `js:`, the CSP stays strict). The token is created on first use, so anonymous pages without forms
 create no session. A page that sends non-GET htmx requests without any form calls `csrf_token($g_session)` once.
 `sess_regenerate()` drops the token: a new one is issued after login.
+
+## D23 — Authentication functions in the auth module
+
+PRD: the auth module has pages (login, logout, password reset) and authentication/authorization functions that are
+always loaded. They live in `modules/auth/functions.php`, not in `lib/`: only projects with users need them,
+and the modules that use them (dashboard, blog) already depend on auth (D18). The core keeps only what every project
+needs (sessions and CSRF, D19), plus the generic 403 page and `errors_respond()`.
+
+- **passwords**: Argon2id with explicit parameters (64 MiB, 4 passes, 1 thread), rehash when they change;
+  for an unknown user a dummy hash with the same parameters is verified anyway, so the login time
+  does not reveal which accounts exist;
+- **login state**: the session stores only the user id (`_user_id`); `auth_login()` always calls `sess_regenerate()`;
+- **authorization**: `auth_can($policy, $role, $permission)` is a pure function on an explicit policy
+  (role => list of permissions), deny by default. Roles are not kept in the session: the page reads them from the
+  database on every request, so a revoked role or a disabled account takes effect at the next request,
+  not at the next login. Data-dependent checks (ownership) are plain conditions in the page;
+- **outcomes**: an anonymous visitor is redirected to the login page (`auth_require()`), a denied one gets the generic
+  403 page (`auth_deny()`, through `errors_respond()`, which discards whatever the page printed).
+
+The 403 page is shared with the CSRF check and says nothing about which check failed (ASVS: no details for the user).
+
+## D24 — One explicit list of modules
+
+`bootstrap.php` declares the project's modules in dependency order: `const PEIRCE_MODULES = ['auth'];`.
+The bootstrap requires each module's `functions.php` in that order, and the migrations use the same order
+(`migrate_sources($root, PEIRCE_MODULES)`): one list, so loading and schema cannot disagree.
+It is a constant written by hand (and by `peirce new`, D18), never built from request data or by scanning `modules/`.
+The front controller's switch keeps its own `case` lines (D5): not every module has pages, and the routing stays
+readable in one place.

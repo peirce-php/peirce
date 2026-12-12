@@ -64,7 +64,7 @@ function cli_test(array $args, string $root): int
  */
 function cli_migrate(string $root): int
 {
-    $applied = migrate_run(db_connection(), migrate_files(migrate_sources($root)));
+    $applied = migrate_run(db_connection(), migrate_files(migrate_sources($root, PEIRCE_MODULES)));
     fwrite(STDOUT, $applied === []
         ? 'Nothing to migrate.' . PHP_EOL
         : implode('', array_map(static fn(string $id): string => "Applied $id" . PHP_EOL, $applied)));

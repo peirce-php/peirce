@@ -34,13 +34,14 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] `security.php` — `e()`, CSRF token + Sec-Fetch-Site checked by the front controller (D22); security headers stay in the Caddyfile
 - [x] `db.php` — connection, typed prepared queries (`db_all`, `db_one`, `db_value`, `db_run`), `db_transaction`
 - [x] `sess.php` — our own sessions in SQLite (D21), `__Host-sid` cookie `HttpOnly` `Secure` `SameSite=Lax`, idle and absolute timeouts
-- [ ] `auth.php` — Argon2id, `sess_regenerate()` on login, `auth_require()`, `auth_can()`
 - [ ] `validate.php`, `flash.php`, `ratelimit.php`
 - [ ] `view.php` — `$title` and `$description` per page
 
 ## Modules
 
-- [ ] auth (creates the database, D12)
+- [x] Explicit list of modules `PEIRCE_MODULES` for functions and migrations (D24)
+- [x] auth functions (`modules/auth/functions.php`, D23): Argon2id, `auth_login()` with `sess_regenerate()`, `auth_require()`, `auth_can()`, `auth_deny()`
+- [ ] auth — users table (module migration, D19), login, logout, password reset pages
 - [ ] dashboard
 - [ ] blog — post management inside the dashboard, public reading
 
@@ -71,6 +72,6 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [ ] Philosophy and principles
 - [x] Project structure and the front controller / modules / pages contract
 - [ ] Reference of the `lib/` functions (written together with each library; done: config, log, errors, http, db, sess, security, migrate, test)
-- [ ] auth, dashboard, blog modules
+- [ ] auth, dashboard, blog modules (`docs/modules.md`; done: module structure, auth functions)
 - [ ] Project CLI (written together with each command; done: `test`, `migrate`, `help`)
 - [ ] Enable GitHub Pages (branch `main`, directory `/docs`) at the first public push

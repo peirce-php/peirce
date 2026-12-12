@@ -92,8 +92,9 @@ the details go to the logs.
 | `errors_handle_error()` | turns warnings and notices into `ErrorException`, respecting `error_reporting()` and `@` |
 | `errors_handle_exception()` | logs; over HTTP a 500 page, from the CLI a message on stderr and exit 1 |
 | `errors_handle_shutdown()` | fatal errors → log and 500 page; over HTTP it logs the outcome of every request |
-| `errors_respond_500()` | discards the output produced so far, sets status 500 and prints `errors_page()` |
-| `errors_page(): string` | `views/500.php` inside the default layout |
+| `errors_respond_500()` | `errors_respond(500, '500.php')` |
+| `errors_respond(int $status, string $view)` | discards the output produced so far, sets `$status` and prints `errors_page()` (only the fragment for a partial htmx request) |
+| `errors_page(string $view = '500.php', bool $fragment = false): string` | a page of `views/` inside the default layout, or alone with `$fragment` |
 
 ## sess
 
@@ -106,13 +107,11 @@ by reference:
 
 ```php
 if (http_method() === 'POST') {
-    // … check the password …
-    sess_regenerate($g_session);          // new token on login
-    sess_set($g_session, 'user_id', $id);
-    http_redirect('/dashboard');
+    sess_set($g_session, 'theme', $_POST['theme'] === 'dark' ? 'dark' : 'light');
+    http_redirect('/settings');
 }
 
-$userId = sess_get($g_session, 'user_id');
+$theme = sess_get($g_session, 'theme', 'light');
 ```
 
 How it works:

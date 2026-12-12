@@ -8,14 +8,18 @@ declare(strict_types=1);
  */
 
 /**
- * Migration sources in order: the core first, then the modules (explicit list, D5).
+ * Migration sources in order: the core first, then the modules in the order given (PEIRCE_MODULES, D5).
  *
+ * @param list<string> $modules
  * @return array<string, string> source name => directory
  */
-function migrate_sources(string $root): array
+function migrate_sources(string $root, array $modules): array
 {
-    // Modules will be added here explicitly, in dependency order (auth, dashboard, blog).
-    return ['core' => $root . '/migrations'];
+    $sources = ['core' => $root . '/migrations'];
+    foreach ($modules as $module) {
+        $sources[$module] = $root . '/modules/' . $module . '/migrations';
+    }
+    return $sources;
 }
 
 /**

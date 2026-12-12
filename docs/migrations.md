@@ -4,7 +4,7 @@ The database schema evolves through numbered SQL files, applied in order and onl
 
 ## Writing a migration
 
-Add a new file to `migrations/` (core) — later also `modules/<name>/migrations/` — named
+Add a new file to `migrations/` (core) or `modules/<name>/migrations/` (a module), named
 `NNNN_description.sql`, with the next number:
 
 ```sql
@@ -30,8 +30,8 @@ Rules:
 
 ## Order and tracking
 
-Sources are applied in a fixed order: the core first, then the modules in their explicit order
-(auth, dashboard, blog). Inside a source, files are applied by name.
+Sources are applied in a fixed order: the core first, then the modules in the order of
+`PEIRCE_MODULES` in `bootstrap.php` (auth, dashboard, blog). Inside a source, files are applied by name.
 Each migration has an id `<source>/<file>`, e.g. `core/0001_sessions.sql`, recorded in the
 `schema_migrations` table together with its SHA-256 checksum and the time it was applied.
 
@@ -41,7 +41,7 @@ Loaded only by the CLI. Used by `peirce migrate` and by the test server, which m
 
 | Function | What it does |
 |----------|--------------|
-| `migrate_sources(string $root): array` | source name => directory, in order |
+| `migrate_sources(string $root, array $modules): array` | source name => directory: `core`, then each module of `$modules` (`PEIRCE_MODULES`) |
 | `migrate_files(array $sources): array` | every migration as `['id', 'path']`, in order; rejects badly named files |
 | `migrate_applied(PDO $pdo): array` | applied migrations, id => checksum |
 | `migrate_pending(PDO $pdo, array $migrations): array` | migrations still to apply; throws if an applied one was changed or deleted |
