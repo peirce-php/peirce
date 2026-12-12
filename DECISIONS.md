@@ -258,3 +258,21 @@ The bootstrap requires each module's `functions.php` in that order, and the migr
 It is a constant written by hand (and by `peirce new`, D18), never built from request data or by scanning `modules/`.
 The front controller's switch keeps its own `case` lines (D5): not every module has pages, and the routing stays
 readable in one place.
+
+## D25 — Rate limiting: fixed windows in SQLite, keys chosen by the page
+
+- **Storage**: the core table `rate_limits` (migration `core/0002_rate_limits.sql`), one row per key: hits and end of
+  the window. In SQLite and not in memory, so the count is shared by every process (12-factor, no local state).
+- **Algorithm**: a fixed window that starts with the first hit. One atomic `INSERT … ON CONFLICT … RETURNING` statement
+  counts the hit, so concurrent requests cannot read the same count. Accepted trade-off: up to twice the limit across
+  the end of a window; a sliding log would need a row per hit, a token bucket would be harder to read and audit.
+- **Keys**: chosen by the page (`login:ip:…`, `login:account:…`), stored as SHA-256: no personal data in the table.
+  IPv6 clients are limited by `/64` network, since one client usually owns a whole `/64`.
+- **What counts**: the page decides; for a login, the failed attempts. The check (`ratelimit_retry_after()`) comes
+  before the protected work, so a blocked client does not even get a password verification.
+- **Cleanup**: every hit deletes the expired counters of all keys. Hits are rare (failures), so the table stays as small
+  as the attacks in progress, with no random garbage collection.
+- **Outcome**: `ratelimit_deny()` answers `429` with `Retry-After` and the generic 429 page.
+
+The limits for the login (per IP and per account, avoiding a lockout an attacker could use against a victim)
+are chosen with the auth module.

@@ -42,4 +42,11 @@ return [
     'http_redirect rejects external targets before sending headers' => static function (): void {
         test_assert_throws(InvalidArgumentException::class, static fn() => http_redirect('https://evil.example'));
     },
+
+    'http_client_ip returns REMOTE_ADDR and rejects anything else' => static function (): void {
+        test_assert_same('203.0.113.7', http_client_ip(['REMOTE_ADDR' => '203.0.113.7']));
+        test_assert_same('2001:db8::1', http_client_ip(['REMOTE_ADDR' => '2001:db8::1']));
+        test_assert_throws(UnexpectedValueException::class, static fn() => http_client_ip([]));
+        test_assert_throws(UnexpectedValueException::class, static fn() => http_client_ip(['REMOTE_ADDR' => 'unknown']));
+    },
 ];

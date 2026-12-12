@@ -82,6 +82,11 @@ if (http_method() === 'POST') {
 }
 ```
 
+### `http_client_ip(array $server): string`
+
+The client's IP address: `REMOTE_ADDR`, the address of the connection FrankenPHP received.
+Throws `UnexpectedValueException` if it is missing or not an IP (a CLI script has no client).
+
 ## errors
 
 Handlers registered by `bootstrap.php`; there is no need to call them. Users only get a generic page,
@@ -284,6 +289,37 @@ Each message becomes `<p role="status" data-variant="info | success | danger">`,
 | `flash_take(array &$session): array` | the pending messages (`list<array{type, message}>`), removed from the session |
 | `flash_peek(array $session): array` | the pending messages, left in place |
 | `flash_render(array &$session): string` | the HTML of the pending messages, removed from the session; used by the layout |
+
+## ratelimit
+
+Rate limiting in SQLite (D25): a fixed-window counter per key, in the `rate_limits` table (core migration),
+so every process sees the same counts. The page chooses the keys and what counts as a hit; keys are stored as their
+SHA-256, so the table holds no email addresses or IPs.
+
+Check before doing the work the limit protects, count after:
+
+```php
+$ip = 'login:ip:' . ratelimit_ip(http_client_ip($_SERVER));
+$retryAfter = ratelimit_retry_after($ip, 50, time());
+if ($retryAfter > 0) {
+    ratelimit_deny($retryAfter); // 429 + Retry-After, the page stops
+}
+if (!auth_password_verify($password, $user['password_hash'] ?? null)) {
+    ratelimit_hit($ip, 900, time()); // a failed attempt, window of 15 minutes
+}
+```
+
+A window starts with the first hit and lasts `$window` seconds; when it ends the count starts again from zero.
+The trade-off of fixed windows: a client can make up to twice the limit across the end of a window.
+
+| Function | What it does |
+|----------|--------------|
+| `ratelimit_hit(string $key, int $window, int $now, ?PDO $pdo = null): int` | records a hit and returns the hits in the current window; also deletes every expired counter |
+| `ratelimit_retry_after(string $key, int $limit, int $now, ?PDO $pdo = null): int` | `0` while the key has fewer than `$limit` hits, otherwise the seconds until its window ends |
+| `ratelimit_clear(string $key, ?PDO $pdo = null): void` | forgets a key (e.g. an account's failures after a successful login) |
+| `ratelimit_ip(string $ip): string` | the part of an address to limit: IPv4 as is, IPv6 as its `/64` network |
+| `ratelimit_deny(int $retryAfter): never` | discards the output, sends `429` with `Retry-After` and `views/429.php` |
+| `ratelimit_id(string $key): string` | the database id of a key (SHA-256) |
 
 ## db
 

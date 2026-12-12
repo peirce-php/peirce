@@ -36,7 +36,7 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] `sess.php` — our own sessions in SQLite (D21), `__Host-sid` cookie `HttpOnly` `Secure` `SameSite=Lax`, idle and absolute timeouts
 - [x] `validate.php` — rules as callables, partial application, first error per field
 - [x] `flash.php` — messages in the session, shown once by the layout
-- [ ] `ratelimit.php`
+- [x] `ratelimit.php` — fixed windows in SQLite, hashed keys, 429 with `Retry-After` (D25)
 - [ ] `view.php` — `$title` and `$description` per page
 
 ## Modules
@@ -73,7 +73,7 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] Set up `docs/` for GitHub Pages with Jekyll (`_config.yml`, `index.md`)
 - [ ] Philosophy and principles
 - [x] Project structure and the front controller / modules / pages contract
-- [ ] Reference of the `lib/` functions (written together with each library; done: config, log, errors, http, db, sess, security, validate, flash, migrate, test)
+- [ ] Reference of the `lib/` functions (written together with each library; done: config, log, errors, http, db, sess, security, validate, flash, ratelimit, migrate, test)
 - [ ] auth, dashboard, blog modules (`docs/modules.md`; done: module structure, auth functions)
 - [ ] Project CLI (written together with each command; done: `test`, `migrate`, `help`)
 - [ ] Enable GitHub Pages (branch `main`, directory `/docs`) at the first public push

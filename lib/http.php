@@ -67,3 +67,18 @@ function http_redirect(string $path, int $status = 303, ?array $server = null): 
     }
     exit;
 }
+
+/**
+ * IP address of the client: REMOTE_ADDR, the address of the connection FrankenPHP received.
+ * Throws if it is missing (a CLI script has no client).
+ *
+ * @param array<string, mixed> $server
+ */
+function http_client_ip(array $server): string
+{
+    $ip = $server['REMOTE_ADDR'] ?? null;
+    if (!is_string($ip) || filter_var($ip, FILTER_VALIDATE_IP) === false) {
+        throw new UnexpectedValueException('The request has no valid REMOTE_ADDR');
+    }
+    return $ip;
+}
