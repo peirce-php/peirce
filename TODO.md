@@ -34,7 +34,9 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] `security.php` — `e()`, CSRF token + Sec-Fetch-Site checked by the front controller (D22); security headers stay in the Caddyfile
 - [x] `db.php` — connection, typed prepared queries (`db_all`, `db_one`, `db_value`, `db_run`), `db_transaction`
 - [x] `sess.php` — our own sessions in SQLite (D21), `__Host-sid` cookie `HttpOnly` `Secure` `SameSite=Lax`, idle and absolute timeouts
-- [ ] `validate.php`, `flash.php`, `ratelimit.php`
+- [x] `validate.php` — rules as callables, partial application, first error per field
+- [x] `flash.php` — messages in the session, shown once by the layout
+- [ ] `ratelimit.php`
 - [ ] `view.php` — `$title` and `$description` per page
 
 ## Modules
@@ -71,7 +73,7 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] Set up `docs/` for GitHub Pages with Jekyll (`_config.yml`, `index.md`)
 - [ ] Philosophy and principles
 - [x] Project structure and the front controller / modules / pages contract
-- [ ] Reference of the `lib/` functions (written together with each library; done: config, log, errors, http, db, sess, security, migrate, test)
+- [ ] Reference of the `lib/` functions (written together with each library; done: config, log, errors, http, db, sess, security, validate, flash, migrate, test)
 - [ ] auth, dashboard, blog modules (`docs/modules.md`; done: module structure, auth functions)
 - [ ] Project CLI (written together with each command; done: `test`, `migrate`, `help`)
 - [ ] Enable GitHub Pages (branch `main`, directory `/docs`) at the first public push

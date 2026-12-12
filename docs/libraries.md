@@ -201,6 +201,90 @@ A page that sends non-GET htmx requests but has no form must create the token on
 | `csrf_htmx_attribute(array $session): string` | the `hx-headers:inherited` attribute for `<html>`, or `''` without a token |
 | `csrf_request_valid(array $session, array $server, array $post): bool` | the check run by the front controller |
 
+## validate
+
+Input validation with pure functions. Bad input is not a bug: validation returns messages to show next to the fields,
+it never throws.
+
+A **rule** is a callable `(string $value): ?string` that returns an error message or `null`.
+Every rule except `validate_required()` accepts the empty string, so a field is optional unless it is required.
+Rules with parameters are bound with partial application (`validate_length(?, min: 15)`).
+
+```php
+$errors = [];
+if (http_method() === 'POST') {
+    $errors = validate_input($_POST, [
+        'email' => [validate_required(...), validate_email(...)],
+        'password' => [validate_required(...), validate_length(?, min: 15, max: 1024)],
+        'slug' => [validate_pattern(?, '/^[a-z0-9]+(?:-[a-z0-9]+)*$/', 'Use lowercase letters, digits and dashes.')],
+    ]);
+    if ($errors === []) {
+        $email = validate_string($_POST, 'email');
+        // … save, flash, redirect …
+    }
+}
+```
+
+In the form, mark the field and show its message (the styles are in `input.css`):
+
+```php
+<input id="email" name="email" type="email" value="<?= e(validate_string($_POST, 'email')) ?>"
+    <?= isset($errors['email']) ? 'aria-invalid="true" aria-describedby="email-error"' : '' ?>>
+<?php if (isset($errors['email'])): ?>
+<small id="email-error"><?= e($errors['email']) ?></small>
+<?php endif ?>
+```
+
+### `validate_input(array $input, array $rules): array`
+
+Validates `$input` (usually `$_POST`) against `$rules` (field => list of rules) and returns `field => message`
+with the first error of each field; `[]` means valid. A missing field counts as `''`.
+A value that is not a string (an array sent as `name[]`) or not valid UTF-8 gets `This value is not valid.` before any rule.
+
+### `validate_string(array $input, string $field): string`
+
+The field as a string, `''` if it is missing or not a string. Read values with it, so an array never reaches
+code that expects a string.
+
+### Rules
+
+| Rule | Passes when |
+|------|-------------|
+| `validate_required(string $value)` | the value contains something other than whitespace |
+| `validate_email(string $value)` | `FILTER_VALIDATE_EMAIL` accepts it and it is at most 254 characters |
+| `validate_length(string $value, int $min = 0, ?int $max = null)` | it has between `$min` and `$max` characters (not bytes) |
+| `validate_integer(string $value, ?int $min = null, ?int $max = null)` | it is a plain whole number (`42`, `-3`; not `4.2`, `+4`, `1e3`), in range |
+| `validate_in(string $value, array $allowed)` | it is exactly one of `$allowed` |
+| `validate_pattern(string $value, string $pattern, string $message = …)` | it matches the PCRE `$pattern` (anchor it with `^…$`) |
+
+A rule of your own is any callable with the same shape:
+
+```php
+$notReserved = static fn(string $v): ?string => in_array($v, ['admin', 'root'], true) ? 'This name is reserved.' : null;
+```
+
+## flash
+
+Messages that survive a redirect: a page stores them in the session, the next page shown with the layout prints them
+once at the top of `<main>` and removes them. A partial htmx response has no layout, so it leaves them in place.
+
+```php
+if (http_method() === 'POST' && $errors === []) {
+    // … save …
+    flash_set($g_session, 'success', 'Your password was changed.');
+    http_redirect('/account');
+}
+```
+
+Each message becomes `<p role="status" data-variant="info | success | danger">`, escaped; screen readers announce it.
+
+| Function | What it does |
+|----------|--------------|
+| `flash_set(array &$session, string $type, string $message): void` | adds a message; `$type` is `info`, `success` or `danger` (anything else throws) |
+| `flash_take(array &$session): array` | the pending messages (`list<array{type, message}>`), removed from the session |
+| `flash_peek(array $session): array` | the pending messages, left in place |
+| `flash_render(array &$session): string` | the HTML of the pending messages, removed from the session; used by the layout |
+
 ## db
 
 SQLite access: one connection per process, prepared queries only.

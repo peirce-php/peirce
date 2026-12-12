@@ -31,6 +31,9 @@ if (!isset($g_content)) {
     </header>
 
     <main>
+        <?php if (isset($g_session)): /* error pages are rendered without a session */ ?>
+        <?= flash_render($g_session) ?>
+        <?php endif ?>
         <?php echo $g_content; ?>
     </main>
 

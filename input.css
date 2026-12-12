@@ -598,6 +598,26 @@
         box-shadow: 0 0 0 3px color-mix(in oklab, var(--success) 30%, transparent);
     }
 
+    /* Flash messages: <p role="status" data-variant="info | success | danger"> */
+    [role="status"] {
+        --_c: var(--primary);
+
+        margin-bottom: var(--space);
+        padding: 0.75rem var(--space);
+        border-left: 4px solid var(--_c);
+        border-radius: var(--radius);
+        background: color-mix(in oklab, var(--_c) 10%, var(--bg));
+        color: var(--heading);
+    }
+
+    [role="status"][data-variant~="success"] {
+        --_c: var(--success);
+    }
+
+    [role="status"][data-variant~="danger"] {
+        --_c: var(--danger);
+    }
+
     /* Helper text: <input …><small>…</small> */
     :where(input, select, textarea) + small {
         display: block;

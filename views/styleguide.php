@@ -82,6 +82,13 @@ echo 'Hello, world!';</code></pre>
 </section>
 
 <section>
+    <h2>Flash messages</h2>
+    <p role="status" data-variant="info">Your draft was saved.</p>
+    <p role="status" data-variant="success">Your password was changed.</p>
+    <p role="status" data-variant="danger">The post could not be published.</p>
+</section>
+
+<section>
     <h2>Forms</h2>
     <form method="post">
         <?= csrf_field($g_session) ?>
