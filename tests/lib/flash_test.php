@@ -12,6 +12,8 @@ $session = static function (): array {
 /** The default layout rendered with $g_session, as the front controller does; returns the HTML and the session after. */
 $layout = static function (array $g_session): array {
     $g_content = '<p>page</p>';
+    $g_title = 'Page';
+    $g_description = 'A page.';
     ob_start();
     require config_root() . '/views/_layout.php';
     return ['html' => ob_get_clean(), 'session' => $g_session];

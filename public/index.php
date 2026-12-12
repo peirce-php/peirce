@@ -12,6 +12,8 @@ $g_viewDir = dirname(__DIR__) . '/views/';
 $g_layout = $g_viewDir . '_layout.php';
 $g_route = http_path($_SERVER['REQUEST_URI'] ?? '/');
 $g_hxRequest = http_wants_fragment($_SERVER);
+$g_title = null;       // every page shown with the layout sets both (view_title(), view_description())
+$g_description = null;
 $g_session = sess_load($_COOKIE[SESS_COOKIE] ?? null, time());
 
 // Saved even when a page ends with http_redirect(), which exits.

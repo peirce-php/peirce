@@ -90,7 +90,8 @@ dev/hot-reload/         hot reload JS client, third-party, development only (D14
 Files included via `require` share the scope of `public/index.php`. Variables of this scope
 have the `g_` prefix, so they are recognizable as globals wherever they appear.
 Pages and modules can read `$g_viewDir`, `$g_route` (path without query string) and `$g_hxRequest`
-(true if only the fragment must be sent, see `http_wants_fragment()`), can reassign `$g_layout`, and change
+(true if only the fragment must be sent, see `http_wants_fragment()`), must set `$g_title` and `$g_description`
+when shown with the layout (the layout throws otherwise), can reassign `$g_layout`, and change
 `$g_session` only through the `sess_*`/`csrf_*` functions (by reference, D21). The front controller saves the
 session at shutdown, so keep the whole response inside its output buffer.
 Their output (echo) goes into the buffer and becomes `$g_content`, which the layout prints.

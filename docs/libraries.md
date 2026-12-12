@@ -321,6 +321,44 @@ The trade-off of fixed windows: a client can make up to twice the limit across t
 | `ratelimit_deny(int $retryAfter): never` | discards the output, sends `429` with `Retry-After` and `views/429.php` |
 | `ratelimit_id(string $key): string` | the database id of a key (SHA-256) |
 
+## view
+
+Views are plain PHP files: there is no template engine. Every page shown with the layout sets two variables of the
+front controller's contract, which the layout prints in `<head>` (Lighthouse SEO needs both on every page):
+
+```php
+<?php
+
+declare(strict_types=1);
+
+$g_title = 'About';                          // <title>About · My Blog</title>
+$g_description = 'Who writes this blog.';    // <meta name="description" …>
+?>
+<h1>About</h1>
+```
+
+A page that forgets one of them makes the layout throw `LogicException` (a 500 with the details in the log):
+the mistake shows up at once instead of becoming a page that fails Lighthouse quietly. Fragments sent to partial htmx
+requests have no layout, so they need neither.
+
+| Function | What it does |
+|----------|--------------|
+| `view_title(?string $title): string` | `"$title · site name"`; throws if the title is missing or blank |
+| `view_description(?string $description): string` | the description; throws if it is missing or blank |
+| `view_site_name(): string` | `APP_NAME` (default `Peirce`) |
+| `view_render(string $file, array $vars = []): string` | the output of a view file that sees only `$vars`, not the caller's variables |
+
+`view_render()` is for partials, such as a list row that is part of a page and also sent alone to htmx:
+
+```php
+<?php foreach ($posts as $post): ?>
+<?= view_render(__DIR__ . '/views/post-row.php', ['post' => $post]) ?>
+<?php endforeach ?>
+```
+
+The file cannot read or overwrite the page's variables (`$g_session` included); if it throws, its partial output is
+discarded. Never build `$file` from request data.
+
 ## db
 
 SQLite access: one connection per process, prepared queries only.

@@ -21,7 +21,9 @@ return [
     'errors_page renders another view, alone when a fragment is asked' => static function (): void {
         test_assert_contains('<h1>Forbidden</h1>', errors_page('403.php'));
         test_assert_contains('<!DOCTYPE html>', errors_page('403.php'));
-        test_assert_same(file_get_contents(config_root() . '/views/403.php'), errors_page('403.php', fragment: true));
+        $fragment = errors_page('403.php', fragment: true);
+        test_assert_true(str_starts_with($fragment, '<h1>Forbidden</h1>'), $fragment);
+        test_assert_true(!str_contains($fragment, '<title>'), 'no layout');
     },
 
     'from the CLI an uncaught exception is logged, printed to stderr and exits with 1' => static function (): void {

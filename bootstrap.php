@@ -18,6 +18,7 @@ require __DIR__ . '/lib/security.php';
 require __DIR__ . '/lib/validate.php';
 require __DIR__ . '/lib/flash.php';
 require __DIR__ . '/lib/ratelimit.php';
+require __DIR__ . '/lib/view.php';
 
 /**
  * The project's modules, in dependency order (D24). The same list gives the order of the migrations;

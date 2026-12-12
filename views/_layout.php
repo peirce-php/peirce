@@ -12,7 +12,8 @@ if (!isset($g_content)) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>My Site</title>
+    <title><?= e(view_title($g_title ?? null)) ?></title>
+    <meta name="description" content="<?= e(view_description($g_description ?? null)) ?>">
     <link rel="stylesheet" href="/css/style.css?v=<?= filemtime(dirname(__DIR__) . '/public/css/style.css') ?>">
     <script src="/js/htmx.min.js"></script>
     <?php if (isset($_SERVER['FRANKENPHP_HOT_RELOAD'])): /* development only, D14 */ ?>
@@ -38,9 +39,7 @@ if (!isset($g_content)) {
     </main>
 
     <footer>
-        <p>&copy; My Site -
-            <?= date('Y'); ?>
-        </p>
+        <p>&copy; <?= e(view_site_name()) ?> - <?= date('Y') ?></p>
     </footer>
 </body>
 

@@ -33,6 +33,13 @@ return [
         test_assert_contains('<h1>Hello, World!</h1>', $response['body']);
     },
 
+    'every page has its title and meta description' => static function (): void {
+        $home = test_http('GET', '/')['body'];
+        test_assert_contains('<title>Home · Peirce</title>', $home);
+        test_assert_contains('<meta name="description" content="A minimal PHP framework', $home);
+        test_assert_contains('<title>Page not found · Peirce</title>', test_http('GET', '/missing')['body']);
+    },
+
     'routing ignores the query string' => static function (): void {
         test_assert_same(200, test_http('GET', '/about?ref=test')['status']);
         test_assert_same(200, test_http('GET', '/?x=1')['status']);

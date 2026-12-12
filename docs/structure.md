@@ -16,7 +16,7 @@ Caddyfile.dev      development configuration, same as production except for the 
 ## Bootstrap
 
 `bootstrap.php` is the only file with side effects. It loads the libraries in an explicit order
-(`config`, `log`, `http`, `errors`, `db`, `sess`, `security`, `validate`, `flash`, `ratelimit`), then the `functions.php` of every module
+(`config`, `log`, `http`, `errors`, `db`, `sess`, `security`, `validate`, `flash`, `ratelimit`, `view`), then the `functions.php` of every module
 in `PEIRCE_MODULES` (see [Modules](modules.md)), and registers three handlers:
 
 - **errors**: warnings and notices become `ErrorException` (the `@` operator is still respected);
@@ -53,6 +53,8 @@ Variables of this scope have the `g_` prefix:
 | `$g_route` | read | request path without query string, e.g. `/blog/2026/post` |
 | `$g_hxRequest` | read | `true` if only the fragment must be sent |
 | `$g_session` | through the `sess_*` and `csrf_*` functions | the session state (see [sess](libraries.md#sess)) |
+| `$g_title` | write | page title, required with the layout (see [view](libraries.md#view)) |
+| `$g_description` | write | meta description, required with the layout |
 | `$g_layout` | read and write | layout to use; a module can replace it with its own |
 | `$g_content` | (for the layout) | the page's output, printed by the layout |
 
@@ -75,6 +77,7 @@ All configuration comes from environment variables (see [`config_get()`](librari
 
 | Variable | Default | Use |
 |----------|---------|-----|
+| `APP_NAME` | `Peirce` | site name, at the end of every page title and in the layout |
 | `DB_PATH` | `database.sqlite` in the project root | SQLite file |
 | `SESSION_IDLE_TIMEOUT` | `7200` | seconds without requests after which a session expires |
 | `SESSION_LIFETIME` | `43200` | seconds after which a session expires however active |

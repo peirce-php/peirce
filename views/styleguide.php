@@ -1,3 +1,10 @@
+<?php
+
+declare(strict_types=1);
+
+$g_title = 'Styleguide';
+$g_description = 'Every semantic HTML element, styled by default without classes.';
+?>
 <hgroup>
     <h1>Styleguide</h1>
     <p>Every semantic element styled by default, without classes.</p>
