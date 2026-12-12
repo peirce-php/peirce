@@ -24,16 +24,19 @@ A minimal, opinionated PHP framework. Read [PRD.md](PRD.md) for the goals and
 
 ## Stack
 
-FrankenPHP (PHP 8.6) · SQLite · Tailwind 4 · htmx 4.
+FrankenPHP (PHP 8.6) · SQLite · Tailwind 4 · htmx 4 · Mailpit (development only).
+Development requirements are listed in [README.md](README.md): keep it in sync when a tool is added.
 
 ## Commands
 
 `php` is not in the PATH: use the CLI built into FrankenPHP.
 
 ```sh
-frankenphp run --config Caddyfile.dev                          # development server: https://localhost:8443, hot reload
+./peirce dev                                                   # development: FrankenPHP + Tailwind watch + Mailpit, after migrating
+frankenphp run --config Caddyfile.dev                          # development server alone: https://localhost:8443, hot reload
 tailwindcss -i ./input.css -o ./public/css/style.css --watch   # CSS in development
 tailwindcss -i ./input.css -o ./public/css/style.css --minify  # production CSS
+mailpit                                                        # catches emails in development: MAIL_URL=smtp://localhost:1025, UI on :8025
 frankenphp php-cli script.php                                  # run PHP from the CLI
 ./peirce test [path…]                                          # tests (D16)
 ```
@@ -46,7 +49,7 @@ run `frankenphp trust` in another terminal (it uses the admin API on `localhost:
 For now `database.sqlite` is the development database (`DB_PATH` default); `./peirce migrate` brings its schema up to date (D20).
 Schema changes are new numbered SQL files in `migrations/`, never edits to applied ones.
 The database belongs to the core and will be named after the project (`peirce new myblog` → `myblog.sqlite`), see D12 and D19.
-Project creation, the development environment (`peirce dev`: FrankenPHP + Tailwind in watch mode),
+Project creation, the development environment (`peirce dev`: FrankenPHP + Tailwind in watch mode + Mailpit),
 migrations, seeds, VPS hardening and deploy will all go through the project CLI (see D10 and D13):
 do not introduce alternative scripts for these operations.
 The CLI is written in PHP, runs with `frankenphp php-cli` and uses the framework's own `bootstrap.php` and libraries:

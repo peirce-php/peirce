@@ -12,6 +12,31 @@ Exit codes: `0` success, `1` the operation failed (for example a failing test), 
 
 ## Commands
 
+### `peirce dev`
+
+The development environment, in one terminal:
+
+1. applies the pending migrations (as `peirce migrate`);
+2. starts FrankenPHP with `Caddyfile.dev` on `https://localhost:8443` (hot reload included, D14);
+3. starts Tailwind in watch mode, which rebuilds `public/css/style.css` from `input.css`;
+4. starts Mailpit on `127.0.0.1` (SMTP `1025`, emails on `http://localhost:8025`), if it is installed.
+
+```sh
+$ ./peirce dev
+https://localhost:8443 · emails on http://localhost:8025 · Ctrl+C to stop
+[mail] … [smtpd] starting on 127.0.0.1:1025 (no encryption)
+[php ] {"level":"info",…,"msg":"FrankenPHP started 🐘",…}
+[css ] ≈ tailwindcss v4.3.5
+```
+
+Every line of output is prefixed with the name of its process. If `MAIL_URL` is not set, the processes get
+`smtp://localhost:1025` (or `log://` without Mailpit); if `MAIL_FROM` is not set, `noreply@peirce.test`.
+Without the Tailwind CLI it exits with `1`; without Mailpit it warns and goes on. The requirements are in the README.
+
+Ctrl+C stops everything: the terminal sends it to every process. If one of them stops on its own (for example
+FrankenPHP with an invalid Caddyfile), the others are stopped and the command exits with `1`.
+Stopping only the `peirce dev` process (`kill <pid>`) would leave FrankenPHP and Mailpit running (see D27).
+
 ### `peirce migrate`
 
 Applies the pending migrations to the database in `DB_PATH` (default `database.sqlite`) and lists them:

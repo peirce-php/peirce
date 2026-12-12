@@ -16,7 +16,7 @@ Caddyfile.dev      development configuration, same as production except for the 
 ## Bootstrap
 
 `bootstrap.php` is the only file with side effects. It loads the libraries in an explicit order
-(`config`, `log`, `http`, `errors`, `db`, `sess`, `security`, `validate`, `flash`, `ratelimit`, `view`), then the `functions.php` of every module
+(`config`, `log`, `http`, `errors`, `db`, `sess`, `security`, `validate`, `flash`, `ratelimit`, `view`, `mail`), then the `functions.php` of every module
 in `PEIRCE_MODULES` (see [Modules](modules.md)), and registers three handlers:
 
 - **errors**: warnings and notices become `ErrorException` (the `@` operator is still respected);
@@ -78,6 +78,8 @@ All configuration comes from environment variables (see [`config_get()`](librari
 | Variable | Default | Use |
 |----------|---------|-----|
 | `APP_NAME` | `Peirce` | site name, at the end of every page title and in the layout |
+| `MAIL_URL` | (required to send) | mail server: `smtp://…`, `smtps://…` or `log://` (see [mail](libraries.md#mail)) |
+| `MAIL_FROM` | (required to send) | sender address of every email |
 | `DB_PATH` | `database.sqlite` in the project root | SQLite file |
 | `SESSION_IDLE_TIMEOUT` | `7200` | seconds without requests after which a session expires |
 | `SESSION_LIFETIME` | `43200` | seconds after which a session expires however active |

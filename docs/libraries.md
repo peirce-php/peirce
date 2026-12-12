@@ -359,6 +359,49 @@ requests have no layout, so they need neither.
 The file cannot read or overwrite the page's variables (`$g_session` included); if it throws, its partial output is
 discarded. Never build `$file` from request data.
 
+## mail
+
+Sending email with our own SMTP client on PHP streams (D26). The mail server is a backing service configured by `MAIL_URL`:
+
+| `MAIL_URL` | Transport |
+|------------|-----------|
+| `smtp://user:password@host:587` | STARTTLS, required: a server that does not offer it gets nothing, credentials included |
+| `smtp://localhost:1025` | clear text, allowed only to `localhost`, `127.0.0.0/8` and `::1` (Mailpit in development) |
+| `smtps://user:password@host:465` | TLS from the start |
+| `log://` | nothing is sent: recipient, subject and text go to the log. Development and CI only: never in production, where reset links would end up in the logs |
+
+Certificates are always verified. Special characters in the user or password are percent-encoded (`@` → `%40`).
+The sender is `MAIL_FROM` (an address), with `APP_NAME` as display name.
+
+An email is made of views, like a page: the text version is required, the HTML version is optional and is wrapped in
+`views/_email.php` (inline styles, since mail clients ignore stylesheets).
+
+```php
+$vars = ['name' => $user['name'], 'link' => $resetUrl];
+mail_send(
+    $user['email'],
+    'Reset your password',
+    view_render(__DIR__ . '/views/emails/reset.txt.php', $vars),   // plain text: no e()
+    view_render(__DIR__ . '/views/emails/reset.html.php', $vars),  // HTML: e() on every value
+);
+```
+
+### `mail_send(string $to, string $subject, string $text, ?string $html = null): void`
+
+Builds the message and delivers it according to `MAIL_URL`. Throws if a variable is missing, an address is invalid,
+the subject contains a line break, or the server refuses any step (the error carries the server's reply,
+never the credentials).
+
+### Lower-level functions
+
+| Function | What it does |
+|----------|--------------|
+| `mail_config(string $url): array` | parses `MAIL_URL`: transport, TLS mode (`implicit`, `starttls`, `none`), host, port, credentials |
+| `mail_message(string $from, string $fromName, string $to, string $subject, string $text, ?string $html, int $now): string` | the whole MIME message, CRLF line endings, base64 bodies, encoded headers |
+| `mail_smtp_send(array $config, string $from, string $to, string $message): void` | the SMTP dialogue: EHLO, STARTTLS, AUTH PLAIN, envelope, data, QUIT |
+| `mail_address(string $address): string` | the address if it is valid and has no line breaks (header injection), otherwise throws |
+| `mail_is_loopback(string $host): bool` | `localhost`, `127.0.0.0/8` or `::1` |
+
 ## db
 
 SQLite access: one connection per process, prepared queries only.

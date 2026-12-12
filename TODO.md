@@ -7,6 +7,7 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 ## Setup
 
 - [x] `git init` (local only until v0.1.0)
+- [x] `README.md` with the development requirements (FrankenPHP, Tailwind CLI, Mailpit)
 - [x] `Caddyfile.dev` aligned with production (D13): `encode`, asset caching,
       security headers and CSP, `https://localhost:8443`, FrankenPHP hot reload (D14)
 - [x] Check the CSP in Chrome on pages using htmx (no console errors)
@@ -37,6 +38,7 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] `validate.php` — rules as callables, partial application, first error per field
 - [x] `flash.php` — messages in the session, shown once by the layout
 - [x] `ratelimit.php` — fixed windows in SQLite, hashed keys, 429 with `Retry-After` (D25)
+- [x] `mail.php` — SMTP client with STARTTLS/TLS, `log://`, HTML layout `views/_email.php` (D26)
 - [x] `view.php` — `$g_title` and `$g_description` required per page, `view_render()` for partials
 
 ## Modules
@@ -59,7 +61,7 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 
 - [ ] `peirce new <name> [--auth|--dashboard|--blog]` — creates the project and the `<name>.sqlite` database,
       copying the chosen modules with their dependencies (D18)
-- [ ] `peirce dev` — FrankenPHP with the development Caddyfile + Tailwind in watch mode
+- [x] `peirce dev` — migrations, FrankenPHP with the development Caddyfile + Tailwind in watch mode + Mailpit (if installed) (D27)
 - [x] Migrations (D20): `lib/migrate.php`, `peirce migrate`, core `migrations/`
 - [ ] Seeds
 - [ ] VPS hardening
@@ -73,7 +75,7 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] Set up `docs/` for GitHub Pages with Jekyll (`_config.yml`, `index.md`)
 - [ ] Philosophy and principles
 - [x] Project structure and the front controller / modules / pages contract
-- [ ] Reference of the `lib/` functions (written together with each library; done: config, log, errors, http, db, sess, security, validate, flash, ratelimit, view, migrate, test)
+- [ ] Reference of the `lib/` functions (written together with each library; done: config, log, errors, http, db, sess, security, validate, flash, ratelimit, view, mail, migrate, test)
 - [ ] auth, dashboard, blog modules (`docs/modules.md`; done: module structure, auth functions)
-- [ ] Project CLI (written together with each command; done: `test`, `migrate`, `help`)
+- [ ] Project CLI (written together with each command; done: `test`, `migrate`, `dev`, `help`)
 - [ ] Enable GitHub Pages (branch `main`, directory `/docs`) at the first public push

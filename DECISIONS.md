@@ -276,3 +276,35 @@ readable in one place.
 
 The limits for the login (per IP and per account, avoiding a lockout an attacker could use against a victim)
 are chosen with the auth module.
+
+## D26 — Email: our own SMTP client, Mailpit in development
+
+PHP's `mail()` hands the message to a local `sendmail`: a mail server on the application host is local state
+(12-factor) and an extra service to run. So `lib/mail.php` speaks SMTP itself, on PHP streams with `openssl`:
+
+- **configuration**: one variable, `MAIL_URL` (`smtp://`, `smtps://`, `log://`), plus `MAIL_FROM`; no defaults:
+  missing configuration throws when a page tries to send;
+- **TLS**: required, with certificate verification; with `smtp://` the client refuses to go on if the server does not
+  offer STARTTLS. The only exception is a loopback host (`localhost`, `127.0.0.0/8`, `::1`), where nothing leaves the
+  machine: that is how Mailpit works in development;
+- **message**: text part always, HTML alternative optional; base64 bodies, encoded headers, no line breaks allowed in
+  headers (injection). No attachments, no DKIM (the provider signs), no queue: a failure throws;
+- **templates**: none of our own; an email is made of views rendered with `view_render()`, the HTML one wrapped in
+  `views/_email.php` with inline styles;
+- **development**: Mailpit (a single binary, like FrankenPHP and the Tailwind CLI) catches the emails and shows them;
+  `log://` writes them to the log where Mailpit is not available (CI). Tests use a fake SMTP server in PHP,
+  so they depend on neither.
+
+HTTP APIs of specific providers would be simpler but would tie projects to a vendor; every provider speaks SMTP.
+
+## D27 — `peirce dev` without signal handlers
+
+`peirce dev` runs FrankenPHP, Tailwind and Mailpit as child processes and prefixes their output. It installs no
+signal handler: with FrankenPHP 1.14.1, any `pcntl_signal()` handler crashes `php-cli` (segmentation fault)
+when a signal arrives, and without handlers SIGINT ends the process at once, shutdown functions included.
+It is not needed: Ctrl+C in a terminal reaches the whole foreground process group, so every child stops on its own.
+`peirce dev` only handles a child that stops by itself: the others get SIGTERM, then SIGKILL.
+
+Accepted limit: killing only the `peirce dev` process leaves FrankenPHP and Mailpit running (Tailwind stops, since
+its stdin closes). Revisit if FrankenPHP fixes signal handlers in `php-cli`.
+Mailpit is bound to `127.0.0.1`: by default it listens on every interface and would show the emails to the network.

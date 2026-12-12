@@ -2,7 +2,7 @@
 # locally. Differences: localhost with Caddy's local certificate, no HSTS
 # (it would stick in the browser for all of localhost), FrankenPHP hot reload.
 #
-# Start: frankenphp run --config Caddyfile.dev   (later: peirce dev)
+# Start: ./peirce dev   (or frankenphp run --config Caddyfile.dev)
 # `peirce test` uses this same file on http://127.0.0.1:<free port>, without the admin API (D16):
 # PEIRCE_ADDRESS and PEIRCE_ADMIN exist only for that; in development the defaults apply.
 {

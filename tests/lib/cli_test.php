@@ -24,6 +24,65 @@ $peirce = static function (string ...$args) use ($root): array {
     return ['code' => proc_close($process), 'stdout' => $stdout, 'stderr' => $stderr];
 };
 
+/**
+ * Starts cli_dev_run() in a separate process group with fake processes (tests/fixtures/dev-process.php),
+ * and waits until each of them has printed its first line.
+ *
+ * @param array<string, string> $modes process name => "wait" or "exit"
+ * @return array{process: resource, stdout: resource, stderr: resource, pids: array<string, string>, script: string, output: string}
+ */
+$devRun = static function (array $modes) use ($root, $fixtures): array {
+    $pids = [];
+    $commands = [];
+    foreach ($modes as $name => $mode) {
+        $pids[$name] = tempnam(sys_get_temp_dir(), 'peirce-test-pid-');
+        $commands[$name] = [PHP_BINARY, 'php-cli', $fixtures . '/dev-process.php', $pids[$name], $mode];
+    }
+    $script = tempnam(sys_get_temp_dir(), 'peirce-test-dev-');
+    file_put_contents($script, '<?php require "bootstrap.php"; require "lib/migrate.php"; require "lib/cli.php"; exit(cli_dev_run('
+        . var_export($commands, true) . ", ['MAIL_URL' => 'smtp://localhost:1025'], getcwd()));");
+    // setsid gives the runner its own process group, like a command started in a terminal.
+    $process = proc_open(['setsid', PHP_BINARY, 'php-cli', $script], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root);
+    stream_set_timeout($pipes[1], 10);
+    $output = '';
+    while (substr_count($output, 'started') < count($modes)) {
+        $line = fgets($pipes[1]);
+        if ($line === false) {
+            break;
+        }
+        $output .= $line;
+    }
+    return ['process' => $process, 'stdout' => $pipes[1], 'stderr' => $pipes[2], 'pids' => $pids, 'script' => $script, 'output' => $output];
+};
+
+/**
+ * Waits for the runner to end; returns its exit code, all its output and whether any fake process is still alive.
+ *
+ * @return array{code: int, stdout: string, stderr: string, alive: list<string>}
+ */
+$devEnd = static function (array $run): array {
+    $stdout = $run['output'] . stream_get_contents($run['stdout']);
+    $stderr = stream_get_contents($run['stderr']);
+    fclose($run['stdout']);
+    fclose($run['stderr']);
+    $code = proc_close($run['process']);
+    $alive = [];
+    foreach ($run['pids'] as $name => $file) {
+        $pid = (int) file_get_contents($file);
+        $deadline = microtime(true) + 3; // a process needs a moment to stop and be reaped
+        while ($pid > 0 && posix_kill($pid, 0) && microtime(true) < $deadline) {
+            usleep(50_000);
+        }
+        if ($pid > 0 && posix_kill($pid, 0)) {
+            $alive[] = $name;
+            posix_kill($pid, SIGKILL);
+        }
+        unlink($file);
+    }
+    unlink($run['script']);
+    return ['code' => $code, 'stdout' => $stdout, 'stderr' => $stderr, 'alive' => $alive];
+};
+
 return [
     'with no command it shows the help' => static function () use ($peirce): void {
         $run = $peirce();
@@ -49,5 +108,59 @@ return [
         test_assert_same(1, $run['code']);
         test_assert_same('', $run['stdout']);
         test_assert_contains('FAIL  tests/fixtures/mixed.fixture.php › fails', $run['stderr']);
+    },
+
+    'dev needs the Tailwind CLI' => static function (): void {
+        $plan = cli_dev_plan('/app', '/bin/frankenphp', ['tailwindcss' => null, 'mailpit' => '/bin/mailpit'], []);
+        test_assert_same([], $plan['processes']);
+        test_assert_contains('Tailwind CSS CLI not found', $plan['notices'][0]);
+    },
+
+    'dev runs FrankenPHP, Tailwind and Mailpit on localhost, with Mailpit as mail server' => static function (): void {
+        $plan = cli_dev_plan('/app', '/bin/frankenphp', ['tailwindcss' => '/bin/tailwindcss', 'mailpit' => '/bin/mailpit'], []);
+        test_assert_same([
+            'php' => ['/bin/frankenphp', 'run', '--config', '/app/Caddyfile.dev'],
+            'css' => ['/bin/tailwindcss', '-i', '/app/input.css', '-o', '/app/public/css/style.css', '--watch'],
+            'mail' => ['/bin/mailpit', '--listen', '127.0.0.1:8025', '--smtp', '127.0.0.1:1025'],
+        ], $plan['processes']);
+        test_assert_same(['MAIL_URL' => 'smtp://localhost:1025', 'MAIL_FROM' => 'noreply@peirce.test'], $plan['env']);
+        test_assert_same([], $plan['notices']);
+    },
+
+    'without Mailpit emails go to the log' => static function (): void {
+        $plan = cli_dev_plan('/app', '/bin/frankenphp', ['tailwindcss' => '/bin/tailwindcss', 'mailpit' => null], []);
+        test_assert_same(['php', 'css'], array_keys($plan['processes']));
+        test_assert_same('log://', $plan['env']['MAIL_URL']);
+        test_assert_contains('Mailpit not found', $plan['notices'][0]);
+    },
+
+    'dev keeps the mail configuration of the environment' => static function (): void {
+        $plan = cli_dev_plan('/app', '/bin/frankenphp', ['tailwindcss' => '/bin/tailwindcss', 'mailpit' => '/bin/mailpit'],
+            ['MAIL_URL' => 'smtp://localhost:2525', 'MAIL_FROM' => 'me@example.com']);
+        test_assert_same([], $plan['env']);
+    },
+
+    'cli_dev_find looks for executables in PATH' => static function (): void {
+        test_assert_same(PHP_BINARY, cli_dev_find(basename(PHP_BINARY), '/nonexistent' . PATH_SEPARATOR . dirname(PHP_BINARY)));
+        test_assert_same(null, cli_dev_find('surely-not-installed-binary', (string) getenv('PATH')));
+        test_assert_same(null, cli_dev_find('passwd', '/etc'), 'a file that is not executable');
+    },
+
+    'dev prefixes each line, and Ctrl+C stops every process' => static function () use ($devRun, $devEnd): void {
+        $run = $devRun(['php' => 'wait', 'css' => 'wait']);
+        // Ctrl+C in a terminal: SIGINT to the whole foreground process group.
+        posix_kill(-proc_get_status($run['process'])['pid'], SIGINT);
+        $end = $devEnd($run);
+        test_assert_contains('[php] started, MAIL_URL=smtp://localhost:1025', $end['stdout']);
+        test_assert_contains('[css] started, MAIL_URL=smtp://localhost:1025', $end['stdout']);
+        test_assert_same([], $end['alive'], 'no process left behind');
+    },
+
+    'when a process stops the others are stopped too, with exit code 1' => static function () use ($devRun, $devEnd): void {
+        $run = $devRun(['php' => 'exit', 'css' => 'wait']);
+        $end = $devEnd($run);
+        test_assert_same(1, $end['code']);
+        test_assert_contains('php stopped: stopping the others.', $end['stderr']);
+        test_assert_same([], $end['alive'], 'no process left behind');
     },
 ];
