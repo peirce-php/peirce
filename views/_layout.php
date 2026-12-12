@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+if (!isset($g_content)) {
+    $g_content = '<p>no content</p>';
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Site</title>
+    <link rel="stylesheet" href="/css/style.css?v=<?= filemtime(dirname(__DIR__) . '/public/css/style.css') ?>">
+    <script src="/js/htmx.min.js"></script>
+    <?php if (isset($_SERVER['FRANKENPHP_HOT_RELOAD'])): /* solo sviluppo, D14 */ ?>
+    <meta name="frankenphp-hot-reload:url" content="<?= htmlspecialchars($_SERVER['FRANKENPHP_HOT_RELOAD']) ?>">
+    <script type="module" src="/_dev/hot-reload/index.js"></script>
+    <?php endif ?>
+</head>
+
+<body>
+    <header>
+        <nav>
+            <a href="/">Home</a>
+            <a href="/about" hx-boost>About</a>
+            <a href="/styleguide">Styleguide</a>
+        </nav>
+    </header>
+
+    <main>
+        <?php echo $g_content; ?>
+    </main>
+
+    <footer>
+        <p>&copy; My Site -
+            <?= date('Y'); ?>
+        </p>
+    </footer>
+</body>
+
+</html>

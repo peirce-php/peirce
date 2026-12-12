@@ -1,0 +1,50 @@
+# Caddyfile di sviluppo (D13, D14): stesse regole della produzione per poter misurare
+# Lighthouse in locale. Differenze: localhost con certificato locale di Caddy, niente HSTS
+# (resterebbe nel browser per tutto localhost), hot reload di FrankenPHP.
+#
+# Avvio: frankenphp run --config Caddyfile.dev   (in futuro: peirce dev)
+{
+	# Niente redirect HTTP→HTTPS: richiederebbe la porta 80.
+	auto_https disable_redirects
+}
+
+https://localhost:8443 {
+	# FrankenPHP invia gli header prima del corpo: con la soglia di default (512 byte)
+	# encode non comprimerebbe mai le pagine PHP.
+	encode zstd br gzip {
+		minimum_length 1
+	}
+
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+		-X-Powered-By
+	}
+
+	# Asset con URL versionato (?v=...): cache lunga anche in sviluppo.
+	@assets path /css/* /js/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+
+	# Hub Mercure: serve solo all'hot reload. Anonimo, quindi mai in produzione.
+	mercure {
+		anonymous
+	}
+
+	# Client dell'hot reload, fuori da public/: in produzione non esiste (D14).
+	handle_path /_dev/hot-reload/* {
+		root * dev/hot-reload
+		file_server
+	}
+
+	handle {
+		root * public/
+		php_server {
+			hot_reload ./**/*.php ./public/css/*.css
+		}
+	}
+}

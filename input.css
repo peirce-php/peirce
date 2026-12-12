@@ -1,0 +1,1024 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens exposed as Tailwind utilities:
+ * text-primary, bg-surface, text-muted, border-border, text-danger, ...
+ */
+@theme inline {
+    --color-bg: var(--bg);
+    --color-fg: var(--fg);
+    --color-muted: var(--muted);
+    --color-border: var(--border);
+    --color-surface: var(--surface);
+    --color-primary: var(--primary);
+    --color-secondary: var(--secondary);
+    --color-danger: var(--danger);
+    --color-success: var(--success);
+}
+
+/*
+ * Element defaults live in the "components" layer: it comes after Tailwind's
+ * preflight (layer "base"), so these :where() rules aren't overridden by the
+ * reset's element selectors, while utility classes still win over them.
+ */
+@layer components {
+    /* ------------------------------------------------------------------
+     * Tokens
+     * Theme: follows the OS; force it with <html data-theme="light|dark">
+     * or, without JS and without persistence, with a checked
+     * <input type="radio" name="theme" value="light|dark"> anywhere in the page.
+     * ------------------------------------------------------------------ */
+    :root {
+        color-scheme: light dark;
+
+        --page-width: 72rem;
+        --gutter: clamp(1rem, 4vw, 2rem);
+        --space: 1rem;
+        --space-section: clamp(2rem, 5vw, 3rem);
+        --radius: 0.5rem;
+        --radius-lg: 0.75rem;
+        --transition: 150ms ease-in-out;
+
+        --bg: light-dark(var(--color-white), var(--color-gray-950));
+        --fg: light-dark(var(--color-gray-700), var(--color-gray-300));
+        --heading: light-dark(var(--color-gray-950), var(--color-white));
+        --muted: light-dark(var(--color-gray-500), var(--color-gray-400));
+        --border: light-dark(var(--color-gray-200), var(--color-gray-800));
+        --surface: light-dark(var(--color-gray-50), var(--color-gray-900));
+        --surface-2: light-dark(var(--color-gray-100), var(--color-gray-800));
+        --card: light-dark(var(--color-white), var(--color-gray-900));
+
+        --primary: light-dark(var(--color-blue-600), var(--color-blue-400));
+        --primary-hover: light-dark(var(--color-blue-700), var(--color-blue-300));
+        --primary-fg: light-dark(var(--color-white), var(--color-gray-950));
+        --secondary: light-dark(var(--color-slate-600), var(--color-slate-400));
+        --secondary-hover: light-dark(var(--color-slate-700), var(--color-slate-300));
+        --secondary-fg: var(--primary-fg);
+        --contrast: var(--heading);
+        --contrast-hover: light-dark(var(--color-gray-700), var(--color-gray-300));
+        --contrast-fg: var(--bg);
+
+        --danger: light-dark(var(--color-red-600), var(--color-red-400));
+        --success: light-dark(var(--color-green-600), var(--color-green-400));
+        --mark: light-dark(var(--color-yellow-200), var(--color-yellow-800));
+        --focus: color-mix(in oklab, var(--primary) 35%, transparent);
+        --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 16px rgb(0 0 0 / 0.06);
+    }
+
+    [data-theme="light"],
+    html:has(input[name="theme"][value="light"]:checked) {
+        color-scheme: light;
+    }
+
+    [data-theme="dark"],
+    html:has(input[name="theme"][value="dark"]:checked) {
+        color-scheme: dark;
+    }
+
+    /* ------------------------------------------------------------------
+     * Document & layout
+     * ------------------------------------------------------------------ */
+    html:has(dialog:modal) {
+        overflow: hidden;
+    }
+
+    body {
+        background: var(--bg);
+        color: var(--fg);
+        font-family: var(--default-font-family);
+        font-size: clamp(1rem, 0.95rem + 0.2vw, 1.0625rem);
+        line-height: 1.6;
+        text-rendering: optimizeLegibility;
+        -webkit-font-smoothing: antialiased;
+
+        /* Sticky footer: main grows to fill the viewport */
+        display: flex;
+        flex-direction: column;
+        min-height: 100dvh;
+    }
+
+    body > :where(header, main, footer) {
+        width: 100%;
+        max-width: var(--page-width);
+        margin-inline: auto;
+        padding-inline: var(--gutter);
+    }
+
+    body > header {
+        padding-block: 1rem;
+    }
+
+    body > main {
+        flex: 1 0 auto;
+        padding-block: var(--space-section);
+    }
+
+    body > footer {
+        padding-block: 2rem;
+        border-top: 1px solid var(--border);
+        color: var(--muted);
+        font-size: 0.875rem;
+    }
+
+    :where(section) {
+        margin-bottom: var(--space-section);
+    }
+
+    ::selection {
+        background: color-mix(in oklab, var(--primary) 25%, transparent);
+    }
+
+    :focus-visible {
+        outline: 3px solid var(--focus);
+        outline-offset: 2px;
+    }
+
+    /* ------------------------------------------------------------------
+     * Typography
+     * ------------------------------------------------------------------ */
+    :where(p, ul, ol, dl, blockquote, pre, table, figure, address, hgroup, details, form, fieldset) {
+        margin-block: 0 var(--space);
+    }
+
+    :where(h1, h2, h3, h4, h5, h6) {
+        margin-block: 0 var(--space);
+        color: var(--heading);
+        font-weight: 700;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+        text-wrap: balance;
+    }
+
+    h1 {
+        font-size: clamp(2rem, 1.5rem + 2.5vw, 3rem);
+        letter-spacing: -0.03em;
+    }
+
+    h2 {
+        font-size: clamp(1.625rem, 1.3rem + 1.5vw, 2.25rem);
+    }
+
+    h3 {
+        font-size: clamp(1.375rem, 1.2rem + 0.75vw, 1.75rem);
+    }
+
+    h4 {
+        font-size: 1.25rem;
+    }
+
+    h5 {
+        font-size: 1.125rem;
+    }
+
+    h6 {
+        font-size: 1rem;
+    }
+
+    :where(p, ul, ol, dl, blockquote, pre, table, figure, address, details, form, hr)
+        + :where(h1, h2, h3, h4, h5, h6) {
+        margin-top: calc(var(--space) * 2);
+    }
+
+    :where(p) {
+        text-wrap: pretty;
+    }
+
+    hgroup > * {
+        margin-bottom: 0;
+    }
+
+    hgroup > :not(:first-child):last-child {
+        margin-top: 0.25rem;
+        color: var(--muted);
+        font-size: 1.125rem;
+        font-weight: 400;
+        letter-spacing: normal;
+    }
+
+    :where(a) {
+        color: var(--primary);
+        text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+        text-underline-offset: 0.2em;
+        transition: color var(--transition), text-decoration-color var(--transition);
+    }
+
+    :where(a:hover) {
+        color: var(--primary-hover);
+        text-decoration-color: currentColor;
+    }
+
+    :where(ul, ol) {
+        padding-inline-start: 1.5em;
+    }
+
+    :where(ul) {
+        list-style: disc;
+    }
+
+    :where(ol) {
+        list-style: decimal;
+    }
+
+    :where(li) {
+        margin-block: 0.25em;
+    }
+
+    :where(li) > :where(ul, ol) {
+        margin-bottom: 0;
+    }
+
+    dt {
+        color: var(--heading);
+        font-weight: 600;
+    }
+
+    dd {
+        margin: 0 0 0.5em 1.5em;
+    }
+
+    strong,
+    b {
+        font-weight: 600;
+    }
+
+    small {
+        font-size: 0.875em;
+    }
+
+    mark {
+        padding: 0.05em 0.2em;
+        border-radius: 0.2em;
+        background: var(--mark);
+        color: inherit;
+    }
+
+    abbr[title] {
+        text-decoration: underline dotted;
+        text-underline-offset: 0.2em;
+        cursor: help;
+    }
+
+    ins {
+        color: var(--success);
+        text-decoration: none;
+    }
+
+    del {
+        color: var(--danger);
+    }
+
+    address {
+        font-style: normal;
+    }
+
+    blockquote {
+        padding: 0.5rem 1.25rem;
+        border-inline-start: 0.25rem solid var(--border);
+        color: var(--heading);
+        font-size: 1.0625em;
+    }
+
+    blockquote :where(footer, cite) {
+        display: block;
+        margin-top: 0.5rem;
+        color: var(--muted);
+        font-size: 0.875rem;
+        font-style: normal;
+    }
+
+    hr {
+        margin-block: var(--space-section);
+        border: 0;
+        border-top: 1px solid var(--border);
+    }
+
+    /* ------------------------------------------------------------------
+     * Code
+     * ------------------------------------------------------------------ */
+    code,
+    kbd,
+    samp,
+    pre {
+        font-family: var(--default-mono-font-family);
+        font-size: 0.875em;
+    }
+
+    :not(pre) > :where(code, samp) {
+        padding: 0.15em 0.35em;
+        border-radius: 0.25rem;
+        background: var(--surface-2);
+        color: var(--heading);
+    }
+
+    kbd {
+        padding: 0.15em 0.4em;
+        border-radius: 0.25rem;
+        background: var(--heading);
+        color: var(--bg);
+        font-weight: 600;
+    }
+
+    pre {
+        overflow-x: auto;
+        padding: 1rem 1.25rem;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--surface);
+        line-height: 1.5;
+    }
+
+    pre > code {
+        font-size: inherit;
+    }
+
+    /* ------------------------------------------------------------------
+     * Media & figures
+     * ------------------------------------------------------------------ */
+    figcaption {
+        margin-top: 0.5rem;
+        color: var(--muted);
+        font-size: 0.875rem;
+    }
+
+    /* Wrap a table in <figure> to make it scroll horizontally */
+    figure:has(> table) {
+        overflow-x: auto;
+    }
+
+    /* ------------------------------------------------------------------
+     * Tables
+     * ------------------------------------------------------------------ */
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        font-variant-numeric: tabular-nums;
+    }
+
+    caption {
+        padding-bottom: 0.5rem;
+        color: var(--muted);
+        font-size: 0.875rem;
+        text-align: start;
+    }
+
+    th,
+    td {
+        padding: 0.75rem;
+        border-bottom: 1px solid var(--border);
+        text-align: start;
+        vertical-align: top;
+    }
+
+    th {
+        color: var(--heading);
+        font-weight: 600;
+    }
+
+    thead th {
+        border-bottom-width: 2px;
+    }
+
+    tfoot :where(th, td) {
+        border-top: 2px solid var(--border);
+        border-bottom: 0;
+    }
+
+    /* ------------------------------------------------------------------
+     * Navigation
+     * <nav><a>…</a><a>…</a></nav>
+     * <nav><ul><li>Brand</li></ul><ul><li><a>…</a></li></ul></nav>
+     * ------------------------------------------------------------------ */
+    nav {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 1.5rem;
+    }
+
+    nav:has(> ul + ul) {
+        justify-content: space-between;
+    }
+
+    nav :where(ul, ol) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 1.5rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    nav li {
+        margin: 0;
+    }
+
+    nav a:not([role="button"]) {
+        color: var(--fg);
+        text-decoration: none;
+    }
+
+    nav a:not([role="button"]):hover,
+    nav a[aria-current]:not([aria-current="false"]) {
+        color: var(--primary);
+    }
+
+    nav a[aria-current]:not([aria-current="false"]) {
+        font-weight: 600;
+    }
+
+    aside nav,
+    aside nav :where(ul, ol) {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.5rem;
+    }
+
+    /* ------------------------------------------------------------------
+     * Buttons
+     * Variants: data-variant="secondary | contrast | outline"
+     * (combinable: data-variant="secondary outline")
+     * ------------------------------------------------------------------ */
+    :where(button, [type="submit"], [type="button"], [type="reset"], [role="button"]) {
+        --_c: var(--primary);
+        --_c-hover: var(--primary-hover);
+        --_fg: var(--primary-fg);
+
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5em;
+        vertical-align: middle;
+        padding: 0.625rem 1.125rem;
+        border: 1px solid var(--_c);
+        border-radius: var(--radius);
+        background: var(--_c);
+        color: var(--_fg);
+        font: inherit;
+        font-weight: 600;
+        line-height: 1.5;
+        text-align: center;
+        text-decoration: none;
+        cursor: pointer;
+        user-select: none;
+        transition:
+            background-color var(--transition),
+            border-color var(--transition),
+            color var(--transition),
+            box-shadow var(--transition);
+    }
+
+    :where(button, [type="submit"], [type="button"], [type="reset"], [role="button"]):where(
+            :hover:not(:disabled, [aria-disabled="true"])
+        ) {
+        border-color: var(--_c-hover);
+        background: var(--_c-hover);
+        color: var(--_fg);
+    }
+
+    :where(button, [type="submit"], [type="button"], [type="reset"], [role="button"]):where(
+            [type="reset"],
+            [data-variant~="secondary"]
+        ) {
+        --_c: var(--secondary);
+        --_c-hover: var(--secondary-hover);
+        --_fg: var(--secondary-fg);
+    }
+
+    :where(button, [type="submit"], [type="button"], [type="reset"], [role="button"]):where(
+            [data-variant~="contrast"]
+        ) {
+        --_c: var(--contrast);
+        --_c-hover: var(--contrast-hover);
+        --_fg: var(--contrast-fg);
+    }
+
+    :where(button, [type="submit"], [type="button"], [type="reset"], [role="button"])[data-variant~="outline"] {
+        background: transparent;
+        color: var(--_c);
+    }
+
+    :where(button, [type="submit"], [type="button"], [type="reset"], [role="button"])[data-variant~="outline"]:where(
+            :hover:not(:disabled, [aria-disabled="true"])
+        ) {
+        border-color: var(--_c-hover);
+        background: color-mix(in oklab, var(--_c) 10%, transparent);
+        color: var(--_c-hover);
+    }
+
+    :where(button, [type="submit"], [type="button"], [type="reset"], [role="button"]):where(
+            :disabled,
+            [aria-disabled="true"]
+        ) {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    /* ------------------------------------------------------------------
+     * Forms
+     * ------------------------------------------------------------------ */
+    fieldset {
+        padding: 0;
+        border: 0;
+    }
+
+    legend {
+        margin-bottom: 0.5rem;
+        color: var(--heading);
+        font-weight: 600;
+    }
+
+    label {
+        display: block;
+        margin-bottom: 0.375rem;
+        color: var(--heading);
+        font-weight: 500;
+    }
+
+    :where(
+            input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="submit"], [type="button"], [type="reset"], [type="image"], [type="hidden"]),
+            select,
+            textarea
+        ) {
+        display: block;
+        width: 100%;
+        margin-bottom: var(--space);
+        padding: 0.625rem 0.875rem;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background-color: var(--bg);
+        color: var(--heading);
+        font: inherit;
+        line-height: 1.5;
+        transition:
+            border-color var(--transition),
+            box-shadow var(--transition);
+    }
+
+    /* Inputs placed inside their label */
+    label > :where(input, select, textarea) {
+        margin-top: 0.375rem;
+        font-weight: 400;
+    }
+
+    ::placeholder {
+        color: var(--muted);
+        opacity: 1;
+    }
+
+    :where(input, select, textarea):focus {
+        border-color: var(--primary);
+        outline: none;
+        box-shadow: 0 0 0 3px var(--focus);
+    }
+
+    :where(input, select, textarea):where(:disabled, [readonly]) {
+        background-color: var(--surface);
+    }
+
+    :where(input, select, textarea, fieldset):disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+
+    /* Validation: aria-invalid="true|false" (server side) or :user-invalid */
+    :where(input, select, textarea):where([aria-invalid="true"], :user-invalid) {
+        border-color: var(--danger);
+    }
+
+    :where(input, select, textarea):where([aria-invalid="true"], :user-invalid):focus {
+        box-shadow: 0 0 0 3px color-mix(in oklab, var(--danger) 30%, transparent);
+    }
+
+    :where(input, select, textarea)[aria-invalid="false"] {
+        border-color: var(--success);
+    }
+
+    :where(input, select, textarea)[aria-invalid="false"]:focus {
+        box-shadow: 0 0 0 3px color-mix(in oklab, var(--success) 30%, transparent);
+    }
+
+    /* Helper text: <input …><small>…</small> */
+    :where(input, select, textarea) + small {
+        display: block;
+        margin-top: calc(var(--space) * -0.625);
+        margin-bottom: var(--space);
+        color: var(--muted);
+    }
+
+    :where(input, select, textarea):where([aria-invalid="true"], :user-invalid) + small {
+        color: var(--danger);
+    }
+
+    :where(input, select, textarea)[aria-invalid="false"] + small {
+        color: var(--success);
+    }
+
+    textarea {
+        min-height: 8rem;
+        resize: vertical;
+    }
+
+    select:not([multiple], [size]) {
+        appearance: none;
+        padding-inline-end: 2.5rem;
+        background-image:
+            linear-gradient(45deg, transparent 50%, currentColor 50%),
+            linear-gradient(135deg, currentColor 50%, transparent 50%);
+        background-position:
+            calc(100% - 1.1rem) 55%,
+            calc(100% - 0.75rem) 55%;
+        background-size: 0.35rem 0.35rem;
+        background-repeat: no-repeat;
+        cursor: pointer;
+    }
+
+    input[type="search"] {
+        border-radius: 999px;
+        padding-inline: 1.125rem;
+    }
+
+    /* Checkbox & radio */
+    input:where([type="checkbox"], [type="radio"]) {
+        flex: none;
+        width: 1.125em;
+        height: 1.125em;
+        margin: 0;
+        accent-color: var(--primary);
+        cursor: pointer;
+    }
+
+    label:has(> input:where([type="checkbox"], [type="radio"])) {
+        display: flex;
+        align-items: center;
+        gap: 0.5em;
+        width: fit-content;
+        margin-block: 0.25rem;
+        font-weight: 400;
+        cursor: pointer;
+    }
+
+    fieldset > label:has(> input:where([type="checkbox"], [type="radio"])):last-child {
+        margin-bottom: var(--space);
+    }
+
+    /* Switch: <input type="checkbox" role="switch"> */
+    input[type="checkbox"][role="switch"] {
+        appearance: none;
+        width: 2.25em;
+        height: 1.25em;
+        border: 0;
+        border-radius: 999px;
+        background:
+            radial-gradient(circle closest-side, var(--color-white) 75%, transparent 82%)
+                left / 1.25em 1.25em no-repeat,
+            var(--surface-2);
+        box-shadow: inset 0 0 0 1px var(--border);
+        transition: background-position var(--transition), background-color var(--transition);
+    }
+
+    input[type="checkbox"][role="switch"]:checked {
+        background-color: var(--primary);
+        background-position: right;
+        box-shadow: none;
+    }
+
+    input[type="checkbox"][role="switch"]:focus-visible {
+        outline: 3px solid var(--focus);
+        outline-offset: 2px;
+    }
+
+    /* Range, color, file */
+    input[type="range"] {
+        display: block;
+        width: 100%;
+        margin-bottom: var(--space);
+        accent-color: var(--primary);
+        cursor: pointer;
+    }
+
+    input[type="color"] {
+        display: block;
+        width: 3.5rem;
+        height: 2.75rem;
+        margin-bottom: var(--space);
+        padding: 0.25rem;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--bg);
+        cursor: pointer;
+    }
+
+    input[type="file"] {
+        display: block;
+        width: 100%;
+        margin-bottom: var(--space);
+        color: var(--muted);
+    }
+
+    input[type="file"]::file-selector-button {
+        margin-inline-end: 1rem;
+        padding: 0.5rem 1rem;
+        border: 1px solid var(--secondary);
+        border-radius: var(--radius);
+        background: var(--secondary);
+        color: var(--secondary-fg);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    input[type="file"]::file-selector-button:hover {
+        border-color: var(--secondary-hover);
+        background: var(--secondary-hover);
+    }
+
+    /* Input groups: <div role="group"><input><button></div> */
+    :where([role="group"], [role="search"]) {
+        display: flex;
+        width: 100%;
+        margin-bottom: var(--space);
+    }
+
+    :where([role="group"], [role="search"]) > * {
+        margin: 0;
+        border-radius: 0;
+    }
+
+    :where([role="group"], [role="search"]) > :first-child {
+        border-start-start-radius: var(--radius);
+        border-end-start-radius: var(--radius);
+    }
+
+    :where([role="group"], [role="search"]) > :last-child {
+        border-start-end-radius: var(--radius);
+        border-end-end-radius: var(--radius);
+    }
+
+    :where([role="group"], [role="search"]) > :not(:first-child) {
+        margin-inline-start: -1px;
+    }
+
+    :where([role="group"], [role="search"]) > :where(input, select, textarea) {
+        flex: 1;
+        min-width: 0;
+    }
+
+    :where([role="group"], [role="search"]) > :focus {
+        position: relative;
+        z-index: 1;
+    }
+
+    /* ------------------------------------------------------------------
+     * Article (card)
+     * ------------------------------------------------------------------ */
+    article {
+        --_pad: clamp(1rem, 3vw, 1.5rem);
+
+        margin-bottom: var(--space-section);
+        padding: var(--_pad);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        background: var(--card);
+        box-shadow: var(--shadow);
+    }
+
+    article > header,
+    article > footer {
+        margin-inline: calc(var(--_pad) * -1);
+        padding: calc(var(--_pad) * 0.75) var(--_pad);
+        background: var(--surface);
+    }
+
+    article > header {
+        margin-top: calc(var(--_pad) * -1);
+        margin-bottom: var(--_pad);
+        border-bottom: 1px solid var(--border);
+        border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    }
+
+    article > footer {
+        margin-top: var(--_pad);
+        margin-bottom: calc(var(--_pad) * -1);
+        border-top: 1px solid var(--border);
+        border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+    }
+
+    /* ------------------------------------------------------------------
+     * Details (accordion)
+     * ------------------------------------------------------------------ */
+    details {
+        border-bottom: 1px solid var(--border);
+    }
+
+    summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding-block: 0.75rem;
+        color: var(--heading);
+        font-weight: 600;
+        list-style: none;
+        cursor: pointer;
+    }
+
+    summary::-webkit-details-marker {
+        display: none;
+    }
+
+    summary::after {
+        content: "";
+        flex: none;
+        width: 0.5em;
+        height: 0.5em;
+        border-right: 2px solid currentColor;
+        border-bottom: 2px solid currentColor;
+        rotate: 45deg;
+        translate: 0 -25%;
+        transition: rotate var(--transition), translate var(--transition);
+    }
+
+    details[open] > summary::after {
+        rotate: 225deg;
+        translate: 0 25%;
+    }
+
+    details[open] {
+        padding-bottom: 0.75rem;
+    }
+
+    /* ------------------------------------------------------------------
+     * Dialog (modal): <dialog><article>…</article></dialog>
+     * ------------------------------------------------------------------ */
+    dialog {
+        width: 100%;
+        max-width: min(36rem, calc(100vw - 2rem));
+        max-height: calc(100dvh - 2rem);
+        margin: auto;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--fg);
+    }
+
+    dialog::backdrop {
+        background: rgb(0 0 0 / 0.5);
+        backdrop-filter: blur(0.25rem);
+    }
+
+    dialog > article {
+        margin: 0;
+        max-height: calc(100dvh - 2rem);
+        overflow: auto;
+    }
+
+    dialog > article > footer {
+        text-align: end;
+    }
+
+    /* ------------------------------------------------------------------
+     * Progress & meter
+     * ------------------------------------------------------------------ */
+    progress,
+    meter {
+        display: block;
+        width: 100%;
+        height: 0.5rem;
+        margin-bottom: var(--space);
+    }
+
+    progress {
+        appearance: none;
+        overflow: hidden;
+        border: 0;
+        border-radius: 999px;
+        background: var(--surface-2);
+        color: var(--primary);
+    }
+
+    progress::-webkit-progress-bar {
+        background: transparent;
+    }
+
+    progress::-webkit-progress-value {
+        background: var(--primary);
+        transition: inline-size var(--transition);
+    }
+
+    progress::-moz-progress-bar {
+        background: var(--primary);
+    }
+
+    progress:indeterminate {
+        background: var(--surface-2) linear-gradient(to right, var(--primary) 30%, transparent 30%) top left / 150%
+            150% no-repeat;
+        animation: peirce-progress 1s linear infinite;
+    }
+
+    progress:indeterminate::-webkit-progress-value {
+        background: transparent;
+    }
+
+    progress:indeterminate::-moz-progress-bar {
+        background: transparent;
+    }
+
+    meter {
+        accent-color: var(--primary);
+    }
+
+    /* ------------------------------------------------------------------
+     * Loading: aria-busy="true" (works well with htmx)
+     * ------------------------------------------------------------------ */
+    [aria-busy="true"] {
+        cursor: progress;
+    }
+
+    [aria-busy="true"]::before {
+        content: "";
+        display: inline-block;
+        width: 1em;
+        height: 1em;
+        border: 0.15em solid currentColor;
+        border-right-color: transparent;
+        border-radius: 50%;
+        flex: none;
+        vertical-align: -0.125em;
+        animation: peirce-spin 0.75s linear infinite;
+    }
+
+    [aria-busy="true"]:not(:empty, button, [role="button"])::before {
+        margin-inline-end: 0.5em;
+    }
+
+    /* ------------------------------------------------------------------
+     * Tooltip: data-tooltip="…"
+     * ------------------------------------------------------------------ */
+    [data-tooltip] {
+        position: relative;
+    }
+
+    [data-tooltip]:not(a, button, input, select, textarea, [role="button"]) {
+        border-bottom: 1px dotted currentColor;
+        cursor: help;
+    }
+
+    [data-tooltip]::after {
+        content: attr(data-tooltip);
+        position: absolute;
+        bottom: calc(100% + 0.5rem);
+        left: 50%;
+        z-index: 10;
+        padding: 0.3rem 0.6rem;
+        border-radius: 0.25rem;
+        background: var(--heading);
+        color: var(--bg);
+        font-size: 0.8125rem;
+        font-weight: 400;
+        line-height: 1.3;
+        white-space: nowrap;
+        pointer-events: none;
+        opacity: 0;
+        translate: -50% 0.25rem;
+        transition: opacity var(--transition), translate var(--transition);
+    }
+
+    [data-tooltip]:is(:hover, :focus-visible)::after {
+        opacity: 1;
+        translate: -50% 0;
+    }
+
+    /* ------------------------------------------------------------------
+     * Spacing cleanup: no trailing margin at the end of containers
+     * ------------------------------------------------------------------ */
+    :where(article, section, details, blockquote, dialog, td, th, li, dd, fieldset, figure, header, footer)
+        > :where(:last-child:not(summary)) {
+        margin-bottom: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        /* Transitions off; spinners/progress keep animating as feedback */
+        *,
+        ::before,
+        ::after {
+            transition-duration: 0.01ms !important;
+        }
+    }
+}
+
+@keyframes peirce-spin {
+    to {
+        rotate: 360deg;
+    }
+}
+
+@keyframes peirce-progress {
+    from {
+        background-position: 200% 0;
+    }
+
+    to {
+        background-position: -200% 0;
+    }
+}

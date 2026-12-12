@@ -1,0 +1,12 @@
+# Database SQLite e file temporanei (journal, WAL)
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+
+# CSS generato da Tailwind: si ricompila da input.css
+public/css/style.css
+
+# Configurazione locale e segreti (12-factor, fattore III)
+.env
+.env.*
