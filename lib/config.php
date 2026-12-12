@@ -1,0 +1,30 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Configuration from environment variables (12-factor, factor III).
+ */
+
+/**
+ * Value of an environment variable. Looks in $_SERVER first (where FrankenPHP puts the variables
+ * of the Caddyfile's `env` directive), then in the process environment.
+ * With no value and no default it throws: missing configuration is never hidden.
+ */
+function config_get(string $name, ?string $default = null): string
+{
+    $value = $_SERVER[$name] ?? getenv($name);
+    if (is_string($value) && $value !== '') {
+        return $value;
+    }
+    if ($default !== null) {
+        return $default;
+    }
+    throw new RuntimeException("Missing environment variable: $name");
+}
+
+/** Project root (the directory that contains bootstrap.php). */
+function config_root(): string
+{
+    return dirname(__DIR__);
+}

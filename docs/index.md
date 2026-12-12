@@ -1,0 +1,13 @@
+# Peirce
+
+A minimal, opinionated PHP framework: no Composer, no classes, just functions and modern PHP 8.6.
+Stack: FrankenPHP, SQLite, Tailwind 4, htmx 4.
+
+> The documentation grows with the code: every part that is implemented is documented here (D15).
+
+## Contents
+
+- [Structure](structure.md): directories, bootstrap, request lifecycle, contract with pages
+- [Libraries](libraries.md): reference of the `lib/` functions
+- [Project CLI](cli.md): the `peirce` command
+- [Tests](test.md): how to write and run them, reference of `lib/test.php`

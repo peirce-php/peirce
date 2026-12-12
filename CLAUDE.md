@@ -1,115 +1,128 @@
 # CLAUDE.md
 
-Framework PHP minimale e opinionato. Leggi [PRD.md](PRD.md) per gli obiettivi e
-[DECISIONS.md](DECISIONS.md) per il perché delle scelte. Lo stato dei lavori è in [TODO.md](TODO.md).
+A minimal, opinionated PHP framework. Read [PRD.md](PRD.md) for the goals and
+[DECISIONS.md](DECISIONS.md) for why things are the way they are. Work status is in [TODO.md](TODO.md).
 
-## Regole non negoziabili
+## Non-negotiable rules
 
-- **Niente Composer** e nessuna dipendenza PHP esterna. htmx e Tailwind non rientrano nel discorso:
-  non sono PHP, sono scelte di stack, e si includono senza package manager (niente npm).
-- **Niente OOP**: vietati `class`, `interface`, `trait`, `enum` con metodi, classi anonime.
-  Le classi built-in di PHP (`PDO`, eccezioni, `DateTimeImmutable`) solo se non c'è alternativa procedurale.
-- **PHP 8.6 moderno**: `declare(strict_types=1)` in ogni file PHP con logica, tipi su parametri e ritorni,
-  pipe operator `|>`, partial function application, `static fn`, `match`. Preferisci funzioni pure su array.
-- **Niente stato globale mutabile** nelle librerie: niente `global`, usa parametri o `static` per la memoizzazione.
-- **Niente JavaScript custom**: l'unico JS è htmx. Niente file JS propri, niente `hx-on`, espressioni `js:`,
-  `onclick` o altri handler inline (CSP, vedi D9). Vale anche per la styleguide.
-  Le interazioni si risolvono con HTML/CSS (`:has()`, `<details>`, `<dialog>`, form) o lato server con htmx.
-  Unica eccezione: il client dell'hot reload di FrankenPHP in `dev/hot-reload/`, solo in sviluppo (D14).
-  Non modificarlo e non usarlo come precedente per altro JS.
-- Non introdurre astrazioni elencate nei non-obiettivi del PRD (ORM, container, template engine…).
+- **Everything in the framework is written in English** (D17): code, identifiers, comments, user-facing and CLI messages,
+  test descriptions, documentation in `docs/`, and the project documents (this file, PRD, DECISIONS, TODO).
+  Only the conversation with the user happens in Italian.
+- **No Composer** and no external PHP dependencies. htmx and Tailwind are not part of this rule:
+  they are not PHP, they are stack choices, and they are included without a package manager (no npm).
+- **No OOP**: `class`, `interface`, `trait`, `enum` with methods and anonymous classes are forbidden.
+  PHP's built-in classes (`PDO`, exceptions, `DateTimeImmutable`) only when there is no procedural alternative.
+- **Modern PHP 8.6**: `declare(strict_types=1)` in every PHP file with logic, types on parameters and returns,
+  pipe operator `|>`, partial function application, `static fn`, `match`. Prefer pure functions on arrays.
+- **No mutable global state** in libraries: no `global`; use parameters, or `static` for memoization.
+- **No custom JavaScript**: the only JS is htmx. No JS files of our own, no `hx-on`, `js:` expressions,
+  `onclick` or other inline handlers (CSP, see D9). This applies to the styleguide too.
+  Interactions are solved with HTML/CSS (`:has()`, `<details>`, `<dialog>`, forms) or server side with htmx.
+  Only exception: FrankenPHP's hot reload client in `dev/hot-reload/`, development only (D14).
+  Do not modify it and do not use it as a precedent for other JS.
+- Do not introduce abstractions listed in the PRD's non-goals (ORM, container, template engine…).
 
 ## Stack
 
 FrankenPHP (PHP 8.6) · SQLite · Tailwind 4 · htmx 4.
 
-## Comandi
+## Commands
 
-`php` non è nel PATH: usa la CLI integrata in FrankenPHP.
+`php` is not in the PATH: use the CLI built into FrankenPHP.
 
 ```sh
-frankenphp run --config Caddyfile.dev                          # server di sviluppo: https://localhost:8443, hot reload
-tailwindcss -i ./input.css -o ./public/css/style.css --watch   # CSS in sviluppo
-tailwindcss -i ./input.css -o ./public/css/style.css --minify  # CSS di build
-frankenphp php-cli script.php                                  # eseguire PHP da CLI
+frankenphp run --config Caddyfile.dev                          # development server: https://localhost:8443, hot reload
+tailwindcss -i ./input.css -o ./public/css/style.css --watch   # CSS in development
+tailwindcss -i ./input.css -o ./public/css/style.css --minify  # production CSS
+frankenphp php-cli script.php                                  # run PHP from the CLI
+./peirce test [path…]                                          # tests (D16)
 ```
 
-`Caddyfile.dev` applica le stesse regole della produzione (compressione, cache, header di sicurezza, CSP)
-per misurare Lighthouse in locale (D13). Il certificato locale di Caddy va reso attendibile una volta:
-al primo avvio Caddy chiede la password di sudo e lo installa da solo. In alternativa, con il server avviato,
-`frankenphp trust` in un altro terminale (usa l'admin API su `localhost:2019`; non lanciarlo con `sudo`).
+`Caddyfile.dev` applies the same rules as production (compression, cache, security headers, CSP)
+so Lighthouse can be measured locally (D13). Caddy's local certificate must be trusted once:
+on first start Caddy asks for the sudo password and installs it by itself. Alternatively, with the server running,
+run `frankenphp trust` in another terminal (it uses the admin API on `localhost:2019`; do not run it with `sudo`).
 
-Per ora `database.sqlite` è solo un database di prova gestito a mano (es. con DB Browser for SQLite): non ci sono migration.
-Il database reale lo creerà il modulo auth e prenderà il nome dal progetto (`peirce new myblog` → `myblog.sqlite`), vedi D12.
-In futuro creazione del progetto, ambiente di sviluppo (`peirce dev`: FrankenPHP + Tailwind in watch),
-migration, seed, hardening della VPS e deploy passeranno dalla CLI di progetto (vedi D10 e D13):
-non introdurre script alternativi per queste operazioni.
-La CLI è in PHP, gira con `frankenphp php-cli` e usa lo stesso `bootstrap.php` e le stesse librerie del framework:
-per questo il bootstrap deve funzionare anche senza contesto HTTP (`PHP_SAPI === 'cli'`).
+For now `database.sqlite` is only a test database managed by hand (e.g. with DB Browser for SQLite): there are no migrations.
+The real database will be created by the auth module and named after the project (`peirce new myblog` → `myblog.sqlite`), see D12.
+Project creation, the development environment (`peirce dev`: FrankenPHP + Tailwind in watch mode),
+migrations, seeds, VPS hardening and deploy will all go through the project CLI (see D10 and D13):
+do not introduce alternative scripts for these operations.
+The CLI is written in PHP, runs with `frankenphp php-cli` and uses the framework's own `bootstrap.php` and libraries:
+that is why the bootstrap must also work without an HTTP context (`PHP_SAPI === 'cli'`).
 
-## Architettura
+## Architecture
 
-Struttura obiettivo (le parti marcate * non esistono ancora):
+Target structure (parts marked * do not exist yet):
 
 ```
 public/index.php        front controller: require bootstrap → ob_start → switch → layout
-bootstrap.php *         unico punto con side effect, ordine di caricamento esplicito
-lib/ *                  librerie del framework: solo definizioni di funzioni
-modules/<nome>/ *       index.php (pagine), functions.php (funzioni, caricate dal bootstrap), views/
-views/                  pagine del core; _layout.php è il layout di default
-input.css               sorgente Tailwind; public/css/style.css è generato, non modificarlo a mano
-Caddyfile.dev           configurazione di sviluppo (D13); Caddyfile * di produzione
-docs/ *                 documentazione in Markdown, pubblicata su GitHub Pages (D15)
-dev/hot-reload/         client JS dell'hot reload, di terzi, solo sviluppo (D14): non modificarlo
+bootstrap.php           the only place with side effects: loads lib/ in an explicit order and registers the error handlers
+lib/                    framework libraries: function definitions only
+peirce                  project CLI (D10), commands in lib/cli.php
+modules/<name>/ *       index.php (pages), functions.php (functions, loaded by the bootstrap), views/
+views/                  core pages; _layout.php is the default layout
+input.css               Tailwind source; public/css/style.css is generated, never edit it by hand
+Caddyfile.dev           development configuration (D13); production Caddyfile *
+tests/                  tests, mirroring the structure of the code (D16); fixtures in tests/fixtures/*.fixture.php
+docs/                   documentation in Markdown, published on GitHub Pages (D15)
+dev/hot-reload/         hot reload JS client, third-party, development only (D14): do not modify it
 ```
 
 ### Git
 
-- Tieni `.gitignore` allineato: quando una modifica introduce file generati, di runtime o segreti, escludili nella stessa modifica.
-- Non eseguire comandi git o gh che modificano il repository: scrivi in chat i comandi da lanciare.
+- Keep `.gitignore` up to date: when a change introduces generated, runtime or secret files, exclude them in the same change.
+- Do not run git or gh commands that modify the repository: write the commands to run in the chat.
 
 ### Routing
 
-- Lo switch del front controller lavora sul **primo segmento** del path (senza query string).
-- Ogni pagina gestisce **tutti i metodi HTTP** che riceve (page controller): form e gestione del form stanno nello stesso file.
-- Un modulo riceve tutte le richieste sotto il suo prefisso e fa il proprio switch interno.
-- La lista dei moduli è esplicita: mai passare parti dell'URL a `require`.
+- The front controller's switch works on the **first segment** of the path (without query string).
+- Each page handles **every HTTP method** it receives (page controller): a form and its handling live in the same file.
+- A module receives every request under its prefix and does its own internal switch.
+- Core pages (in `views/`) answer only to their exact path: `/about/x` and `/about/` are 404.
+- The list of modules is explicit: never pass parts of the URL to `require`.
 
-### Contratto tra front controller e moduli/pagine
+### Contract between front controller and modules/pages
 
-I file inclusi via `require` condividono lo scope di `public/index.php`. Le variabili di questo scope
-hanno il prefisso `g_`, così si riconoscono come globali ovunque compaiano.
-Pagine e moduli possono leggere `$g_viewDir`, `$g_route`, `$g_hxRequest`, e possono riassegnare `$g_layout`.
-Il loro output (echo) finisce nel buffer e diventa `$g_content`, che il layout stampa.
-Se cambi una di queste variabili, aggiorna questa sezione.
+Files included via `require` share the scope of `public/index.php`. Variables of this scope
+have the `g_` prefix, so they are recognizable as globals wherever they appear.
+Pages and modules can read `$g_viewDir`, `$g_route` (path without query string) and `$g_hxRequest`
+(true if only the fragment must be sent, see `http_wants_fragment()`), and can reassign `$g_layout`.
+Their output (echo) goes into the buffer and becomes `$g_content`, which the layout prints.
+If you change any of these variables, update this section and `docs/structure.md`.
 
-### Librerie
+### Libraries
 
-- I file in `lib/` e i `functions.php` dei moduli **definiscono solo funzioni**, nessun codice eseguito all'include.
-- Ogni funzione ha il **prefisso** della sua libreria o modulo (`db_`, `auth_`, `csrf_`…).
-- Gli errori non si nascondono: niente `catch` che restituisce `null`, le eccezioni arrivano all'handler globale.
+- Files in `lib/` and modules' `functions.php` **only define functions**, no code runs on include.
+- Every function has the **prefix** of its library or module (`db_`, `auth_`, `csrf_`…).
+- Errors are never hidden: no `catch` that returns `null`, exceptions reach the global handler.
+  The bootstrap also turns warnings and notices into `ErrorException`.
+- `lib/test.php` is loaded only by the CLI, never by the bootstrap: do not use it in application code.
 
 ### htmx
 
-- Le richieste htmx parziali ricevono solo il frammento, le altre la pagina con layout.
-- Con htmx 4 i link boostati mandano `HX-Request-Type: full`: va usato quell'header,
-  non solo `HX-Request`, per decidere se renderizzare il layout.
+- Partial htmx requests get only the fragment, everything else gets the page with the layout.
+- With htmx 4 boosted links send `HX-Request-Type: full`: that header must be used,
+  not just `HX-Request`, to decide whether to render the layout. The fragment is sent only for `partial`.
+- The front controller sends `Vary: HX-Request-Type`: do not remove it, the same URL has two responses.
 
 ### CSS
 
-- Gli elementi HTML semantici sono già stilati in `input.css` (layer `components`):
-  scrivi HTML semantico senza classi e usa le utility Tailwind solo per eccezioni.
-- Varianti tramite attributi (`data-variant="secondary outline"`), non classi.
-- La pagina `/styleguide` mostra tutti gli elementi: aggiornala quando aggiungi stili.
+- Semantic HTML elements are already styled in `input.css` (`components` layer):
+  write semantic HTML without classes and use Tailwind utilities only for exceptions.
+- Variants through attributes (`data-variant="secondary outline"`), not classes.
+- The `/styleguide` page shows every element: update it when you add styles.
 
-## Requisiti di qualità (da rispettare in ogni modifica)
+## Quality requirements (for every change)
 
-- **Sicurezza — OWASP ASVS 5.0 L2**: escaping di ogni output, solo query preparate,
-  CSRF su ogni richiesta non GET, password con Argon2id, controlli di autorizzazione lato server
-  con default negato, nessun dettaglio di errore all'utente.
-- **12-factor**: configurazione da variabili d'ambiente, log su stdout/stderr (mai su file),
-  processi senza stato locale (sessioni in SQLite).
-- **Documentazione (D15)**: ogni modifica a funzioni pubbliche, struttura o CLI aggiorna `docs/`
-  nella stessa modifica (firma, comportamento, esempio).
-- **Lighthouse 100/100** (sul progetto generato, misurabile già in sviluppo, vedi D13): niente risorse che bloccano il rendering (`defer` sugli script),
-  `<title>` e `meta description` per pagina, HTML accessibile, nessun errore in console.
+- **Security — OWASP ASVS 5.0 L2**: escape every output, prepared queries only,
+  CSRF on every non-GET request, passwords with Argon2id, server-side authorization checks
+  with deny by default, no error details for the user.
+- **12-factor**: configuration from environment variables, logs to stdout/stderr (never to files),
+  processes without local state (sessions in SQLite).
+- **Tests (D16)**: every part that is implemented has its tests in the same change; a TODO item
+  is checked off only with green tests. No PHPUnit: our own runner (`peirce test`, `lib/test.php`).
+- **Documentation (D15)**: every change to public functions, structure or CLI updates `docs/`
+  in the same change (signature, behaviour, example).
+- **Lighthouse 100/100** (on the generated project, measurable already in development, see D13): no render-blocking resources (`defer` on scripts),
+  `<title>` and `meta description` per page, accessible HTML, no console errors.

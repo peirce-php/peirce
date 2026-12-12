@@ -1,82 +1,85 @@
-# PRD — Framework PHP "Peirce"
+# PRD — "Peirce" PHP framework
 
-## Visione
+## Vision
 
-Un framework PHP minimale e fortemente opinionato per applicazioni web server-rendered.
-Zero dipendenze, zero build JS, un solo binario (FrankenPHP) dallo sviluppo alla produzione.
-Il codice deve restare leggibile da cima a fondo: niente magia, niente astrazioni non necessarie.
+A minimal, strongly opinionated PHP framework for server-rendered web applications.
+Zero dependencies, zero JS build, a single binary (FrankenPHP) from development to production.
+The code must stay readable from top to bottom: no magic, no unnecessary abstractions.
 
-## Principi
+## Principles
 
-1. **Nessuna dipendenza PHP esterna.** Niente Composer, niente package manager JS.
-   htmx e Tailwind sono scelte di stack, non dipendenze PHP: si includono senza package manager.
-2. **Niente OOP.** Solo programmazione imperativa e funzionale. Le classi built-in di PHP
-   (`PDO`, eccezioni, `DateTimeImmutable`…) si usano solo dove non esiste un'alternativa procedurale.
-3. **PHP moderno.** Si usano le funzionalità di PHP 8.6: pipe operator `|>`,
-   partial function application, closure statiche, `declare(strict_types=1)`.
-4. **Page controller.** Ogni pagina gestisce tutti i metodi HTTP che riceve
-   (es. la stessa pagina mostra il form, lo valida e risponde).
-5. **Esplicito > implicito.** Route, moduli e ordine di caricamento sono dichiarati a mano.
+1. **No external PHP dependencies.** No Composer, no JS package manager.
+   htmx and Tailwind are stack choices, not PHP dependencies: they are included without a package manager.
+2. **No OOP.** Only imperative and functional programming. PHP's built-in classes
+   (`PDO`, exceptions, `DateTimeImmutable`…) are used only where no procedural alternative exists.
+3. **Modern PHP.** PHP 8.6 features are used: pipe operator `|>`,
+   partial function application, static closures, `declare(strict_types=1)`.
+4. **Page controller.** Each page handles every HTTP method it receives
+   (e.g. the same page shows the form, validates it and responds).
+5. **Explicit > implicit.** Routes, modules and load order are declared by hand.
+6. **English throughout.** Code, comments, messages, tests and documentation are written in English (D17).
 
 ## Stack
 
-| Componente | Scelta |
+| Component | Choice |
 |---|---|
-| Runtime / server | FrankenPHP (sviluppo e produzione) |
-| Linguaggio | PHP 8.6 |
+| Runtime / server | FrankenPHP (development and production) |
+| Language | PHP 8.6 |
 | Database | SQLite |
-| CSS | Tailwind 4, con stili preimpostati per l'HTML semantico (si scrive HTML senza classi) |
-| Interattività | htmx 4 |
+| CSS | Tailwind 4, with preset styles for semantic HTML (HTML is written without classes) |
+| Interactivity | htmx 4 |
 
-## Requisiti non funzionali
+## Non-functional requirements
 
-- **Sicurezza:** OWASP ASVS 5.0, livello 2.
-- **Architettura:** aderenza a The Twelve-Factor App.
-- **Prestazioni:** Lighthouse 100/100 in tutte e quattro le categorie
-  (Performance, Accessibility, Best Practices, SEO) con le impostazioni di default del framework.
-- **Documentazione:** filosofia, struttura, funzioni pubbliche e CLI documentate in `docs/`
-  e pubblicate su GitHub Pages (D15).
+- **Security:** OWASP ASVS 5.0, level 2.
+- **Architecture:** adherence to The Twelve-Factor App.
+- **Performance:** Lighthouse 100/100 in all four categories
+  (Performance, Accessibility, Best Practices, SEO) with the framework's default settings.
+- **Tests:** every part of the framework has automated tests, run with `peirce test`, in CI/CD too (D16).
+- **Documentation:** philosophy, structure, public functions and CLI documented in `docs/`
+  and published on GitHub Pages (D15).
 
-## Funzionalità del core
+## Core features
 
-- Front controller con routing sul primo segmento del path e moduli caricati con `require`.
-- Layout sostituibile per modulo; risposte parziali per le richieste htmx.
-- Libreria DB su SQLite (connessione unica, query preparate, transazioni).
-- Sessioni salvate su SQLite.
-- Autenticazione e autorizzazione disponibili in tutto il framework.
-- Protezione CSRF, escaping dell'output, header di sicurezza, rate limiting.
-- Validazione input e messaggi flash.
-- Gestione errori centralizzata, log su stream.
+- Front controller with routing on the first path segment and modules loaded with `require`.
+- Layout replaceable per module; partial responses for htmx requests.
+- DB library on SQLite (single connection, prepared queries, transactions).
+- Sessions stored in SQLite.
+- Authentication and authorization available throughout the framework.
+- CSRF protection, output escaping, security headers, rate limiting.
+- Input validation and flash messages.
+- Centralized error handling, logs as a stream.
 
-## Moduli previsti
+## Planned modules
 
-- **auth**: login, logout, reset password (pagine) + funzioni di autenticazione/autorizzazione (sempre caricate).
-- **dashboard**: area riservata con layout proprio.
-- **blog**: primo modulo applicativo; la gestione dei post vive *dentro* la dashboard
-  (dimostra come un modulo si aggancia all'area riservata), la lettura è pubblica.
+- **auth**: login, logout, password reset (pages) + authentication/authorization functions (always loaded).
+- **dashboard**: reserved area with its own layout.
+- **blog**: first application module; post management lives *inside* the dashboard
+  (it shows how a module plugs into the reserved area), reading is public.
 
-## CLI di progetto
+## Project CLI
 
-Strumento unico, utilizzabile da terminale e da CI/CD, sullo stile di Kamal ma senza Docker.
-È scritto in PHP, gira con `frankenphp php-cli` e usa il framework stesso (bootstrap e librerie):
+A single tool, usable from the terminal and from CI/CD, in the style of Kamal but without Docker.
+It is written in PHP, runs with `frankenphp php-cli` and uses the framework itself (bootstrap and libraries):
 
-- creazione di un nuovo progetto (`peirce new myblog`: il nome del progetto dà il nome al database, `myblog.sqlite`);
-- ambiente di sviluppo (`peirce dev`): avvia FrankenPHP con il Caddyfile di sviluppo e Tailwind in watch,
-  che rigenera `public/css/style.css`; deve restare possibile l'hot reload di FrankenPHP;
-- migration e seed del database;
-- hardening della VPS;
+- creating a new project (`peirce new myblog`: the project name gives the database its name, `myblog.sqlite`);
+- development environment (`peirce dev`): starts FrankenPHP with the development Caddyfile and Tailwind in watch mode,
+  which regenerates `public/css/style.css`; FrankenPHP's hot reload must keep working;
+- automated tests (`peirce test`);
+- database migrations and seeds;
+- VPS hardening;
 - deploy.
 
-## Traguardi
+## Milestones
 
-- **v0.1.0** — primo push pubblico: core, moduli auth, dashboard e blog, CLI completa
-  (`new`, `dev`, migration e seed, hardening, deploy), documentazione pubblicata su GitHub Pages.
+- **v0.1.0** — first public push: core, auth, dashboard and blog modules, complete CLI
+  (`new`, `dev`, migrations and seeds, hardening, deploy), documentation published on GitHub Pages.
 
-## Non-obiettivi
+## Non-goals
 
-- ORM, query builder, DI container, sistema di eventi.
-- Template engine diverso da PHP stesso.
-- JavaScript custom (l'unico JS è htmx; eccezione: hot reload solo in sviluppo, D14), build step JavaScript, framework frontend, SPA.
-- Docker o altri container.
-- Scalabilità orizzontale multi-nodo (vedi [DECISIONS.md](DECISIONS.md)).
-- Supporto a database diversi da SQLite.
+- ORM, query builder, DI container, event system.
+- A template engine other than PHP itself.
+- Custom JavaScript (the only JS is htmx; exception: hot reload, development only, D14), JavaScript build step, frontend framework, SPA.
+- Docker or other containers.
+- Multi-node horizontal scalability (see [DECISIONS.md](DECISIONS.md)).
+- Support for databases other than SQLite.

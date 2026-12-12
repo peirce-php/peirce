@@ -2,89 +2,35 @@
 
 declare(strict_types=1);
 
+require dirname(__DIR__) . '/bootstrap.php';
+
+// Contract with pages and modules: see docs/structure.md, "Contract between front controller and pages".
 $g_viewDir = dirname(__DIR__) . '/views/';
-
 $g_layout = $g_viewDir . '_layout.php';
+$g_route = http_path($_SERVER['REQUEST_URI'] ?? '/');
+$g_hxRequest = http_wants_fragment($_SERVER);
 
-$g_route = $_SERVER['REQUEST_URI'];
-$g_hxRequest = isset($_SERVER['HTTP_HX_REQUEST']) && $_SERVER['HTTP_HX_REQUEST'] == 'true';
-
-register_shutdown_function(static function () use ($g_route): void {
-    $error = error_get_last();
-
-    $fatalTypes = [
-        E_ERROR,
-        E_PARSE,
-        E_CORE_ERROR,
-        E_COMPILE_ERROR,
-        E_USER_ERROR,
-    ];
-
-    $isFatal = $error !== null && in_array($error['type'], $fatalTypes, true);
-
-    $status = http_response_code();
-
-    $message = sprintf('Request completed:     %d     %s', $status, $g_route);
-
-    if ($isFatal) {
-        $message = sprintf('Request failed:     %d     %s', $status, $g_route);
-
-        frankenphp_log($message, FRANKENPHP_LOG_LEVEL_ERROR, [
-            'fatal_error' => $error['message'],
-            'file' => $error['file'],
-            'line' => $error['line'],
-        ]);
-
-        return;
-    }
-
-    frankenphp_log($message, FRANKENPHP_LOG_LEVEL_INFO);
-});
-
-function errors_exception_handler(Throwable $throwable): void
-{
-    global $g_layout, $g_content;
-    frankenphp_log($throwable->getMessage(), FRANKENPHP_LOG_LEVEL_ERROR, [
-        'exception' => $throwable::class,
-        'file' => $throwable->getFile(),
-        'line' => $throwable->getLine(),
-    ]);
-    $g_content = 'An unexpected error occurred. Please check the logs for more information.' . PHP_EOL;
-    require $g_layout;
-}
-
-set_exception_handler('errors_exception_handler');
-
-function db_connection(): PDO
-{
-    $sqliteFile = dirname(__DIR__) . '/database.sqlite';
-    $conn = new PDO('sqlite:' . $sqliteFile);
-    $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-    return $conn;
-}
+// The same URL answers with the whole page or with the fragment: caches must tell them apart.
+header('Vary: HX-Request-Type');
 
 ob_start();
-switch ($g_route) {
-    case '':
-    case '/':
-        require $g_viewDir . 'home.php';
-        break;
-
-    case '/about':
-        require $g_viewDir . 'about.php';
-        break;
-
-    case '/styleguide':
-        require $g_viewDir . 'styleguide.php';
-        break;
-
-    case '/htmx':
-        echo '<p>Hello</p>';
-        break;
+switch (http_segment($g_route)) {
+    // Modules receive their whole prefix, e.g.: case 'blog': require dirname(__DIR__) . '/modules/blog/index.php'; break;
 
     default:
-        http_response_code(404);
-        require $g_viewDir . '404.php';
+        // Core pages answer only to their exact path.
+        $g_page = match ($g_route) {
+            '/' => 'home.php',
+            '/about' => 'about.php',
+            '/styleguide' => 'styleguide.php',
+            '/htmx' => 'hello.php',
+            default => null,
+        };
+        if ($g_page === null) {
+            http_response_code(404);
+            $g_page = '404.php';
+        }
+        require $g_viewDir . $g_page;
 }
 $g_content = ob_get_clean();
 

@@ -1,0 +1,4 @@
+# GitHub Pages builds this directory with its built-in Jekyll (D15): nothing to install.
+title: Peirce
+description: A minimal, opinionated PHP framework, without Composer and without OOP.
+lang: en

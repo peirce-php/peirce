@@ -15,7 +15,7 @@ if (!isset($g_content)) {
     <title>My Site</title>
     <link rel="stylesheet" href="/css/style.css?v=<?= filemtime(dirname(__DIR__) . '/public/css/style.css') ?>">
     <script src="/js/htmx.min.js"></script>
-    <?php if (isset($_SERVER['FRANKENPHP_HOT_RELOAD'])): /* solo sviluppo, D14 */ ?>
+    <?php if (isset($_SERVER['FRANKENPHP_HOT_RELOAD'])): /* development only, D14 */ ?>
     <meta name="frankenphp-hot-reload:url" content="<?= htmlspecialchars($_SERVER['FRANKENPHP_HOT_RELOAD']) ?>">
     <script type="module" src="/_dev/hot-reload/index.js"></script>
     <?php endif ?>

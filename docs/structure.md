@@ -1,0 +1,72 @@
+# Structure
+
+```
+public/index.php   front controller: the only HTTP entry point
+bootstrap.php      loads the libraries and registers the error handlers (HTTP and CLI)
+lib/               framework libraries: function definitions only
+views/             core pages; _layout.php is the layout, 404.php and 500.php the error pages
+peirce             project CLI
+tests/             tests, mirroring the structure of the code
+docs/              this documentation
+Caddyfile.dev      development configuration, same as production except for the address
+```
+
+## Bootstrap
+
+`bootstrap.php` is the only file with side effects. It loads the libraries in an explicit order
+(`config`, `log`, `http`, `errors`, `db`) and registers three handlers:
+
+- **errors**: warnings and notices become `ErrorException` (the `@` operator is still respected);
+- **uncaught exceptions**: details go to the log; over HTTP a generic 500 page inside the layout,
+  with any output produced so far discarded; from the CLI a message on stderr and exit code 1;
+- **shutdown**: catches fatal errors (which never reach the exception handler)
+  and, over HTTP, logs the outcome of every request.
+
+Both the front controller and the CLI use it, so it never assumes an HTTP request.
+
+## Request lifecycle
+
+1. `public/index.php` includes the bootstrap.
+2. It computes `$g_route` (the path without query string) and `$g_hxRequest`.
+3. It opens an output buffer and switches on the **first segment** of the path:
+   - a module receives every request under its prefix (`/blog`, `/blog/…`);
+   - core pages answer only to their exact path (`/about`, but not `/about/` or `/about/x`);
+   - anything else is a 404.
+4. The page's output becomes `$g_content`.
+5. For a partial htmx request only `$g_content` is sent, otherwise the layout that contains it.
+
+## Contract between front controller and pages
+
+Pages and modules are included with `require` and share the front controller's scope.
+Variables of this scope have the `g_` prefix:
+
+| Variable | Access | Content |
+|----------|--------|---------|
+| `$g_viewDir` | read | the `views/` directory, with a trailing `/` |
+| `$g_route` | read | request path without query string, e.g. `/blog/2026/post` |
+| `$g_hxRequest` | read | `true` if only the fragment must be sent |
+| `$g_layout` | read and write | layout to use; a module can replace it with its own |
+| `$g_content` | (for the layout) | the page's output, printed by the layout |
+
+A page handles every HTTP method it receives: a form and its handling live in the same file.
+
+## htmx and the layout
+
+With htmx 4 every request sends `HX-Request: true` and `HX-Request-Type`:
+
+- `partial` (swap into a target) → the fragment only;
+- `full` (boosted links, `hx-select`, body swaps) → the whole page with the layout;
+- no header (a plain browser request) → the whole page.
+
+The front controller always answers with `Vary: HX-Request-Type`, because the same URL has two possible
+responses and a cache must not mix them up.
+
+## Configuration
+
+All configuration comes from environment variables (see [`config_get()`](libraries.md#config)).
+
+| Variable | Default | Use |
+|----------|---------|-----|
+| `DB_PATH` | `database.sqlite` in the project root | SQLite file |
+| `PEIRCE_ADDRESS` | `https://localhost:8443` | address in `Caddyfile.dev`; only `peirce test` changes it |
+| `PEIRCE_ADMIN` | `localhost:2019` | Caddy's admin API; `peirce test` turns it `off` |

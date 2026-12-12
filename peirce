@@ -1,0 +1,16 @@
+#!/usr/bin/env -S frankenphp php-cli
+<?php
+
+declare(strict_types=1);
+
+// Project CLI (D10): ./peirce <command>, or frankenphp php-cli peirce <command>.
+
+if (PHP_SAPI !== 'cli') {
+    exit(1);
+}
+
+require __DIR__ . '/bootstrap.php';
+require __DIR__ . '/lib/test.php';
+require __DIR__ . '/lib/cli.php';
+
+exit(cli_main($argv, __DIR__));

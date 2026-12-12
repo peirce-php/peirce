@@ -1,16 +1,19 @@
-# Caddyfile di sviluppo (D13, D14): stesse regole della produzione per poter misurare
-# Lighthouse in locale. Differenze: localhost con certificato locale di Caddy, niente HSTS
-# (resterebbe nel browser per tutto localhost), hot reload di FrankenPHP.
+# Development Caddyfile (D13, D14): same rules as production, so Lighthouse can be measured
+# locally. Differences: localhost with Caddy's local certificate, no HSTS
+# (it would stick in the browser for all of localhost), FrankenPHP hot reload.
 #
-# Avvio: frankenphp run --config Caddyfile.dev   (in futuro: peirce dev)
+# Start: frankenphp run --config Caddyfile.dev   (later: peirce dev)
+# `peirce test` uses this same file on http://127.0.0.1:<free port>, without the admin API (D16):
+# PEIRCE_ADDRESS and PEIRCE_ADMIN exist only for that; in development the defaults apply.
 {
-	# Niente redirect HTTP→HTTPS: richiederebbe la porta 80.
+	admin {$PEIRCE_ADMIN:localhost:2019}
+	# No HTTP→HTTPS redirect: it would need port 80.
 	auto_https disable_redirects
 }
 
-https://localhost:8443 {
-	# FrankenPHP invia gli header prima del corpo: con la soglia di default (512 byte)
-	# encode non comprimerebbe mai le pagine PHP.
+{$PEIRCE_ADDRESS:https://localhost:8443} {
+	# FrankenPHP sends the headers before the body: with the default threshold (512 bytes)
+	# encode would never compress PHP pages.
 	encode zstd br gzip {
 		minimum_length 1
 	}
@@ -26,16 +29,16 @@ https://localhost:8443 {
 		-X-Powered-By
 	}
 
-	# Asset con URL versionato (?v=...): cache lunga anche in sviluppo.
+	# Assets with versioned URLs (?v=...): long cache, in development too.
 	@assets path /css/* /js/*
 	header @assets Cache-Control "public, max-age=31536000, immutable"
 
-	# Hub Mercure: serve solo all'hot reload. Anonimo, quindi mai in produzione.
+	# Mercure hub: only needed by hot reload. Anonymous, so never in production.
 	mercure {
 		anonymous
 	}
 
-	# Client dell'hot reload, fuori da public/: in produzione non esiste (D14).
+	# Hot reload client, outside public/: it does not exist in production (D14).
 	handle_path /_dev/hot-reload/* {
 		root * dev/hot-reload
 		file_server

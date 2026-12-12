@@ -1,68 +1,74 @@
 # TODO
 
-Traguardo: **v0.1.0** (primo push pubblico) — core, moduli auth, dashboard e blog, CLI completa, documentazione. Vedi PRD.
+Milestone: **v0.1.0** (first public push) — core, auth, dashboard and blog modules, complete CLI, documentation. See the PRD.
 
-## Impostazione
+An item is checked off only with its tests (D16) and documentation (D15) in the same change.
 
-- [x] `git init` (solo locale fino alla v0.1.0)
-- [x] `Caddyfile.dev` allineato alla produzione (D13): `encode`, cache degli asset,
-      header di sicurezza e CSP, `https://localhost:8443`, hot reload di FrankenPHP (D14)
-- [x] Verificare la CSP in Chrome sulle pagine con htmx (nessun errore in console)
-- [ ] Caddyfile di produzione (compressione, cache degli asset, header di sicurezza, HTTPS)
-- [ ] `bootstrap.php` e cartella `lib/`
-- [ ] Spostare `db_connection` in `lib/db.php`, memoizzata con PRAGMA
-      (`journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout`), path da variabile d'ambiente
-- [x] Log su stream (12-factor, D7) invece del file `logs/error_log.txt`
-- [ ] Handler errori: status 500, pagina d'errore con layout, buffer pulito
+## Setup
+
+- [x] `git init` (local only until v0.1.0)
+- [x] `Caddyfile.dev` aligned with production (D13): `encode`, asset caching,
+      security headers and CSP, `https://localhost:8443`, FrankenPHP hot reload (D14)
+- [x] Check the CSP in Chrome on pages using htmx (no console errors)
+- [ ] Production Caddyfile (compression, asset caching, security headers, HTTPS)
+- [x] `peirce` CLI skeleton with the `test` command and `lib/test.php` (D16)
+- [x] Tests for the parts already done (stream logs, security headers and CSP, 404, htmx fragment)
+- [x] `bootstrap.php` and the `lib/` directory
+- [x] Move `db_connection` to `lib/db.php`, memoized, with PRAGMAs
+      (`journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout`), path from an environment variable
+- [x] Stream logs (12-factor, D7) instead of the `logs/error_log.txt` file
+- [x] Error handler: status 500, error page with layout, clean buffer
+- [x] Everything in English (D17)
 
 ## Front controller
 
-- [ ] Routing sul path senza query string (`parse_url(..., PHP_URL_PATH)`)
-- [ ] Switch sul primo segmento, moduli via `require`
-- [ ] Decidere il layout in base a `HX-Request-Type` (htmx 4) e non solo `HX-Request`
+- [x] Routing on the path without query string (`parse_url(..., PHP_URL_PATH)`)
+- [x] Switch on the first segment, modules via `require` (no modules yet)
+- [x] Choose the layout from `HX-Request-Type` (htmx 4), not just `HX-Request`
 
-## Librerie
+## Libraries
 
-- [ ] `config.php` — lettura variabili d'ambiente
-- [ ] `log.php`, `errors.php`
-- [ ] `http.php` — path, metodo, `is_htmx()`, `redirect()`
-- [ ] `security.php` — `e()`, CSRF, header di sicurezza
-- [ ] `db.php`
-- [ ] `session.php` — sessioni su SQLite, cookie `__Host-` `HttpOnly` `Secure` `SameSite=Lax`
-- [ ] `auth.php` — Argon2id, `session_regenerate_id` al login, `auth_require()`, `auth_can()`
+- [x] `config.php` — reading environment variables
+- [x] `log.php`, `errors.php`
+- [x] `http.php` — path, method, `http_wants_fragment()`, `http_redirect()`
+- [ ] `security.php` — `e()`, CSRF, security headers
+- [ ] `db.php` — connection done; helpers for prepared queries and transactions still missing
+- [ ] `session.php` — sessions in SQLite, `__Host-` `HttpOnly` `Secure` `SameSite=Lax` cookie
+- [ ] `auth.php` — Argon2id, `session_regenerate_id` on login, `auth_require()`, `auth_can()`
 - [ ] `validate.php`, `flash.php`, `ratelimit.php`
-- [ ] `view.php` — `$title` e `$description` per pagina
+- [ ] `view.php` — `$title` and `$description` per page
 
-## Moduli
+## Modules
 
-- [ ] auth (crea il database, D12)
+- [ ] auth (creates the database, D12)
 - [ ] dashboard
-- [ ] blog — gestione dei post dentro la dashboard, lettura pubblica
+- [ ] blog — post management inside the dashboard, public reading
 
-## Qualità
+## Quality
 
-- [ ] Script htmx con `defer`, CSS con `--minify`
-- [ ] URL versionato anche per `htmx.min.js` (serve con la cache lunga degli asset, D13)
-- [ ] Favicon e `robots.txt`
-- [x] Togliere gli `onclick` da `views/styleguide.php`: cambio tema solo CSS
-      (radio + `html:has(...:checked)`, non persistente: la styleguide è solo una demo)
+- [ ] htmx script with `defer`, CSS with `--minify`
+- [ ] Versioned URL for `htmx.min.js` too (needed with long asset caching, D13)
+- [ ] Favicon and `robots.txt`
+- [x] Remove the `onclick` handlers from `views/styleguide.php`: CSS-only theme switch
+      (radio + `html:has(...:checked)`, not persistent: the styleguide is only a demo)
 
-## CLI di progetto
+## Project CLI
 
-- [ ] `peirce new <nome>` — crea il progetto e il database `<nome>.sqlite`
-- [ ] `peirce dev` — FrankenPHP con il Caddyfile di sviluppo + Tailwind in watch
-- [ ] Migration e seed
-- [ ] Hardening VPS
-- [ ] Deploy (da terminale e da CI/CD)
-- [ ] Verifica Lighthouse 100/100
-- [ ] Checklist ASVS 5.0 L2
+- [ ] `peirce new <name>` — creates the project and the `<name>.sqlite` database
+- [ ] `peirce dev` — FrankenPHP with the development Caddyfile + Tailwind in watch mode
+- [ ] Migrations and seeds
+- [ ] VPS hardening
+- [ ] Deploy (from the terminal and from CI/CD)
+- [ ] Lighthouse 100/100 check
+- [ ] ASVS 5.0 L2 checklist
+- [ ] `peirce test` in CI (GitHub Actions) at the first public push
 
-## Documentazione (D15)
+## Documentation (D15)
 
-- [ ] Impostare `docs/` per GitHub Pages con Jekyll (`_config.yml`, `index.md`, navigazione)
-- [ ] Filosofia e principi
-- [ ] Struttura del progetto e contratto front controller / moduli / pagine
-- [ ] Riferimento delle funzioni di `lib/` (da scrivere insieme a ogni libreria)
-- [ ] Moduli auth, dashboard, blog
-- [ ] CLI di progetto (da scrivere insieme a ogni comando)
-- [ ] Attivare GitHub Pages (branch `main`, cartella `/docs`) al primo push pubblico
+- [x] Set up `docs/` for GitHub Pages with Jekyll (`_config.yml`, `index.md`)
+- [ ] Philosophy and principles
+- [x] Project structure and the front controller / modules / pages contract
+- [ ] Reference of the `lib/` functions (written together with each library; done: config, log, errors, http, db, test)
+- [ ] auth, dashboard, blog modules
+- [ ] Project CLI (written together with each command; done: `test`, `help`)
+- [ ] Enable GitHub Pages (branch `main`, directory `/docs`) at the first public push

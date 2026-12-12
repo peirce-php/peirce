@@ -2,16 +2,9 @@
 
 declare(strict_types=1);
 
-$conn = db_connection();
+$stmt = db_connection()->prepare('SELECT id, name FROM example_table ORDER BY id');
+$stmt->execute();
 
-if ($conn) {
-    $stmt = $conn->prepare('SELECT * FROM example_table');
-    $stmt->execute();
-    $result = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-    foreach ($result as $row) {
-        echo '<p>' . htmlspecialchars($row['id'] . ' - ' . $row['name']) . '</p>';
-    }
-} else {
-    echo 'Failed to establish a connection to the local SQLite database.' . PHP_EOL;
+foreach ($stmt->fetchAll() as $row) {
+    echo '<p>' . htmlspecialchars($row['id'] . ' - ' . $row['name']) . '</p>';
 }

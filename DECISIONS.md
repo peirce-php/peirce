@@ -1,130 +1,158 @@
-# Decisioni architetturali
+# Architectural decisions
 
-Registro delle scelte e del loro perché. Una voce per decisione; se una decisione cambia,
-si aggiunge una nuova voce invece di cancellare la vecchia.
+A record of the choices made and why. One entry per decision; when a decision changes,
+a new entry is added instead of deleting the old one.
 
-## D1 — Niente Composer, niente OOP
+## D1 — No Composer, no OOP
 
-Il framework deve essere leggibile e controllabile per intero, senza codice di terze parti
-e senza gerarchie di classi. Le funzioni globali con prefisso per modulo sostituiscono namespace e classi.
-Le classi built-in di PHP si usano solo dove non c'è alternativa procedurale (es. `PDO`).
-La regola riguarda il codice PHP: htmx e Tailwind sono scelte di stack, non dipendenze del framework,
-e si includono senza package manager.
+The framework must be readable and auditable in full, with no third-party code
+and no class hierarchies. Global functions with a per-module prefix replace namespaces and classes.
+PHP's built-in classes are used only where there is no procedural alternative (e.g. `PDO`).
+The rule is about PHP code: htmx and Tailwind are stack choices, not framework dependencies,
+and they are included without a package manager.
 
-## D2 — SQLite come unico database
+## D2 — SQLite as the only database
 
-Zero servizi da gestire, backup copiando un file, prestazioni ottime per la stragrande
-maggioranza delle applicazioni. **Conseguenza accettata:** l'applicazione gira su un solo nodo;
-la scalabilità orizzontale prevista dal fattore VIII di 12-factor non è un obiettivo.
+Zero services to manage, backups by copying a file, excellent performance for the vast
+majority of applications. **Accepted consequence:** the application runs on a single node;
+the horizontal scalability of 12-factor's factor VIII is not a goal.
 
-## D3 — FrankenPHP in sviluppo e produzione
+## D3 — FrankenPHP in development and production
 
-Un solo runtime (Caddy + PHP) elimina le differenze tra ambienti (fattore X, dev/prod parity)
-e fornisce HTTPS automatico e HTTP/2-3. La compressione (zstd, Brotli, gzip) è attiva di default
-solo con `frankenphp php-server`: con un Caddyfile va dichiarata con `encode` (vedi D11).
+A single runtime (Caddy + PHP) removes the differences between environments (factor X, dev/prod parity)
+and provides automatic HTTPS and HTTP/2-3. Compression (zstd, Brotli, gzip) is on by default
+only with `frankenphp php-server`: with a Caddyfile it must be declared with `encode` (see D11).
 
-## D4 — Page controller, tutti i metodi alla stessa pagina
+## D4 — Page controller, every method to the same page
 
-Ogni pagina riceve GET, POST, ecc. e decide cosa fare. Form e gestione del form stanno
-nello stesso file: meno indirezione, flusso leggibile dall'alto in basso.
+Each page receives GET, POST, etc. and decides what to do. A form and its handling live
+in the same file: less indirection, a flow that reads from top to bottom.
 
-## D5 — Moduli tramite `require` nello switch del front controller
+## D5 — Modules through `require` in the front controller's switch
 
-Lo switch in `public/index.php` lavora sul primo segmento del path e delega al modulo
-(`modules/<nome>/index.php`), che gestisce il resto del path. La lista dei moduli è esplicita:
-nessun auto-discovery, perché vorrebbe dire passare input dell'URL a `require`.
+The switch in `public/index.php` works on the first path segment and delegates to the module
+(`modules/<name>/index.php`), which handles the rest of the path. The list of modules is explicit:
+no auto-discovery, because that would mean passing URL input to `require`.
 
-## D6 — Librerie senza side effect, un solo bootstrap
+## D6 — Libraries without side effects, a single bootstrap
 
-I file in `lib/` e i `functions.php` dei moduli definiscono solo funzioni. Tutto ciò che ha
-effetti (handler, sessione, header) avviene in `bootstrap.php` in ordine esplicito.
-Così lo stesso bootstrap serve per HTTP, script CLI (fattore XII) e un futuro worker mode.
+Files in `lib/` and modules' `functions.php` only define functions. Everything that has
+effects (handlers, session, headers) happens in `bootstrap.php`, in an explicit order.
+This way the same bootstrap serves HTTP, CLI scripts (factor XII) and a future worker mode.
 
-## D7 — Log come da 12-factor
+## D7 — Logs as in 12-factor
 
-I log sono un flusso di eventi su stdout/stderr (via `frankenphp_log` / `error_log`),
-in ogni ambiente. Nessun file di log gestito dall'applicazione.
+Logs are a stream of events on stdout/stderr (through `frankenphp_log` / `error_log`),
+in every environment. No log files managed by the application.
 
-## D8 — Obiettivi di qualità
+## D8 — Quality goals
 
-OWASP ASVS 5.0 livello 2, 12-factor, Lighthouse 100/100. Sono requisiti dei default
-del framework, non responsabilità lasciate all'applicazione.
+OWASP ASVS 5.0 level 2, 12-factor, Lighthouse 100/100. They are requirements of the framework's
+defaults, not responsibilities left to the application.
 
-## D9 — Niente JavaScript custom (eccezione solo in sviluppo: D14)
+## D9 — No custom JavaScript (only exception, in development: D14)
 
-L'unico JavaScript è htmx. Niente file JS propri e niente handler inline (`onclick`…), styleguide compresa:
-le interazioni si risolvono con HTML/CSS o lato server.
-In più htmx 4 usa i costruttori `Function`/`AsyncFunction` per `hx-on` e le espressioni `js:`,
-che una CSP rigida (senza `'unsafe-eval'`) blocca: anche questi sono vietati.
+The only JavaScript is htmx. No JS files of our own and no inline handlers (`onclick`…), styleguide included:
+interactions are solved with HTML/CSS or server side.
+Moreover htmx 4 uses the `Function`/`AsyncFunction` constructors for `hx-on` and `js:` expressions,
+which a strict CSP (without `'unsafe-eval'`) blocks: these are forbidden too.
 
-## D10 — CLI di progetto per creazione, database, hardening e deploy
+## D10 — Project CLI for creation, database, hardening and deploy
 
-Una CLI unica (sullo stile di Kamal, ma senza Docker) che funziona sia da terminale
-sulla macchina di sviluppo sia da CI/CD. Gestisce: creazione di un nuovo progetto,
-migration e seed, hardening della VPS, deploy.
-Corrisponde ai fattori V (build, release, run) e XII (processi di amministrazione) di 12-factor.
-È scritta in PHP, gira con `frankenphp php-cli` e usa il framework stesso: lo stesso `bootstrap.php`
-e le stesse librerie (es. `lib/db.php` per migration e seed), con le stesse regole (niente OOP, niente Composer).
+A single CLI (in the style of Kamal, but without Docker) that works both from the terminal
+on the development machine and from CI/CD. It handles: creating a new project,
+tests (D16), migrations and seeds, VPS hardening, deploy.
+It matches 12-factor's factors V (build, release, run) and XII (admin processes).
+It is written in PHP, runs with `frankenphp php-cli` and uses the framework itself: the same `bootstrap.php`
+and the same libraries (e.g. `lib/db.php` for migrations and seeds), with the same rules (no OOP, no Composer).
 
-## D11 — Caddyfile distinti per sviluppo e produzione (superata in parte da D13)
+## D11 — Separate Caddyfiles for development and production (partly superseded by D13)
 
-Lo stesso runtime (D3) ma due configurazioni: quella di produzione aggiunge
-compressione, cache lunga degli asset, header di sicurezza e HTTPS sul dominio reale.
+The same runtime (D3) but two configurations: the production one adds
+compression, long asset caching, security headers and HTTPS on the real domain.
 
-## D12 — Il database prende il nome dal progetto
+## D12 — The database is named after the project
 
-Il database lo crea il modulo auth, che è il primo ad averne bisogno (utenti e sessioni).
-Il nome del file deriva dal nome del progetto scelto alla creazione: `peirce new myblog` → `myblog.sqlite`.
-SQLite si tratta come un database a tutti gli effetti (un backing service, fattore IV), non come un file
-qualunque: il fatto che stia su un file è un dettaglio di implementazione.
+The database is created by the auth module, the first one that needs it (users and sessions).
+The file name comes from the project name chosen at creation: `peirce new myblog` → `myblog.sqlite`.
+SQLite is treated as a real database (a backing service, factor IV), not as just any
+file: the fact that it lives in a file is an implementation detail.
 
-## D13 — Sviluppo allineato alla produzione, Lighthouse misurabile in locale
+## D13 — Development aligned with production, Lighthouse measurable locally
 
-Lighthouse 100/100 è un obiettivo del progetto generato, e si misura già in sviluppo (Chrome DevTools su localhost).
-Per questo il Caddyfile di sviluppo applica le stesse regole di quello di produzione: compressione (`encode`),
-cache degli asset, header di sicurezza. Restano solo le differenze inevitabili:
+Lighthouse 100/100 is a goal for the generated project, and it is measured already in development (Chrome DevTools on localhost).
+That is why the development Caddyfile applies the same rules as the production one: compression (`encode`),
+asset caching, security headers. Only the unavoidable differences remain:
 
-- indirizzo: `https://localhost:8443` invece del dominio reale (certificato locale di Caddy, non Let's Encrypt;
-  la porta alta evita i privilegi di root);
-- niente HSTS: su `localhost` resterebbe nel browser e varrebbe per ogni progetto locale;
-- hot reload di FrankenPHP, solo in sviluppo (in produzione non è sicuro e rallenta), vedi D14.
+- address: `https://localhost:8443` instead of the real domain (Caddy's local certificate, not Let's Encrypt;
+  the high port avoids root privileges);
+- no HSTS: on `localhost` it would stick in the browser and apply to every local project;
+- FrankenPHP hot reload, development only (in production it is unsafe and slow), see D14.
 
-Nota tecnica: FrankenPHP invia gli header prima del corpo, quindi `encode` va configurato con
-`minimum_length 1`, altrimenti le pagine PHP non vengono mai compresse (verificato con FrankenPHP 1.14.1).
+Technical note: FrankenPHP sends the headers before the body, so `encode` must be configured with
+`minimum_length 1`, otherwise PHP pages are never compressed (verified with FrankenPHP 1.14.1).
 
-La cache lunga degli asset non intralcia lo sviluppo perché gli URL sono versionati (`style.css?v=<filemtime>`).
-`peirce dev` avvia FrankenPHP con questo Caddyfile e Tailwind in watch.
-Modifica D11, che limitava compressione e header alla produzione.
+Long asset caching does not get in the way of development because URLs are versioned (`style.css?v=<filemtime>`).
+`peirce dev` starts FrankenPHP with this Caddyfile and Tailwind in watch mode.
+This amends D11, which limited compression and headers to production.
 
-## D14 — Hot reload di FrankenPHP: unica eccezione a D9, solo in sviluppo
+## D14 — FrankenPHP hot reload: the only exception to D9, development only
 
-L'hot reload di FrankenPHP (`php_server { hot_reload }` + hub Mercure) richiede un client JavaScript nel browser.
-È ammesso come **unica eccezione a D9**, con questi vincoli:
+FrankenPHP's hot reload (`php_server { hot_reload }` + Mercure hub) needs a JavaScript client in the browser.
+It is allowed as **the only exception to D9**, with these constraints:
 
-- il client è `frankenphp-hot-reload` 1.0.2 (MIT), copiato in `dev/hot-reload/` senza npm né CDN
-  (integrità del pacchetto npm verificata: `sha512-S8JHW6qclbm4JkbehqktcqQayT3LQvQg0gb54Vy2+LrqdSE84EVVjt2JLbbi9QeSc/Zomh9HMq/OA3ygT9qdGg==`);
-- `dev/` sta fuori da `public/` ed è servita solo dal Caddyfile di sviluppo su `/_dev/hot-reload/`:
-  in produzione quei file non sono raggiungibili;
-- il layout include lo script solo se esiste `$_SERVER['FRANKENPHP_HOT_RELOAD']`, che FrankenPHP imposta
-  solo con l'hot reload attivo;
-- niente Idiomorph: a ogni modifica la pagina si ricarica per intero (o si ricarica solo il CSS).
+- the client is `frankenphp-hot-reload` 1.0.2 (MIT), copied into `dev/hot-reload/` without npm or CDN
+  (npm package integrity verified: `sha512-S8JHW6qclbm4JkbehqktcqQayT3LQvQg0gb54Vy2+LrqdSE84EVVjt2JLbbi9QeSc/Zomh9HMq/OA3ygT9qdGg==`);
+- `dev/` lives outside `public/` and is served only by the development Caddyfile on `/_dev/hot-reload/`:
+  in production those files cannot be reached;
+- the layout includes the script only if `$_SERVER['FRANKENPHP_HOT_RELOAD']` exists, which FrankenPHP sets
+  only when hot reload is active;
+- no Idiomorph: on every change the page reloads in full (or only the CSS reloads).
 
-Lo script è un modulo ES caricato da `'self'` e non usa `eval`: la CSP di sviluppo resta uguale a quella di produzione.
-Senza worker mode PHP rilegge i file a ogni richiesta: l'hot reload aggiunge solo l'aggiornamento automatico del browser.
+The script is an ES module loaded from `'self'` and does not use `eval`: the development CSP stays the same as production.
+Without worker mode PHP rereads the files on every request: hot reload only adds the automatic browser refresh.
 
-## D15 — Documentazione in `docs/`, pubblicata su GitHub Pages
+## D15 — Documentation in `docs/`, published on GitHub Pages
 
-La documentazione del framework sta in `docs/`, in Markdown, ed è pubblicata su GitHub Pages
-con il Jekyll integrato di GitHub (sorgente: branch `main`, cartella `/docs`).
-Niente generatori da installare, niente npm: GitHub compila il Markdown, in locale basta un editor.
+The framework's documentation lives in `docs/`, in Markdown, and is published on GitHub Pages
+with GitHub's built-in Jekyll (source: branch `main`, directory `/docs`).
+No generators to install, no npm: GitHub builds the Markdown, locally an editor is enough.
 
-Copre:
+It covers:
 
-- filosofia e principi (sintesi di PRD e decisioni, scritta per chi usa il framework);
-- struttura del progetto e contratto tra front controller, moduli e pagine;
-- ogni funzione pubblica delle librerie in `lib/` e dei `functions.php` dei moduli: firma, comportamento, esempio;
-- la CLI di progetto: ogni comando con opzioni ed esempi.
+- philosophy and principles (a summary of the PRD and decisions, written for framework users);
+- project structure and the contract between front controller, modules and pages;
+- every public function of the libraries in `lib/` and of modules' `functions.php`: signature, behaviour, example;
+- the project CLI: every command with options and examples.
 
-La documentazione si aggiorna nella stessa modifica del codice che descrive, come la styleguide per gli stili.
-Se in futuro Jekyll non bastasse, l'alternativa è generare l'HTML con un comando della CLI di progetto in PHP,
-non introdurre strumenti di build esterni.
+The documentation is updated in the same change as the code it describes, like the styleguide for styles.
+Should Jekyll ever fall short, the alternative is to generate the HTML with a project CLI command in PHP,
+not to introduce external build tools.
+
+## D16 — Every part that is implemented has its tests
+
+No part is considered done without tests, written in the same change as the code.
+No Composer means no PHPUnit: the runner is our own, procedural, and follows the same rules as the framework.
+
+- **Runner**: the `peirce test` command of the project CLI (D10), with the functions in `lib/test.php`
+  (prefix `test_`, e.g. `test_assert_same()`). A failed assertion throws `AssertionError`.
+  Native `assert()` is not used: it depends on `zend.assertions`, which cannot be enabled at runtime.
+- **Structure**: `tests/` mirrors the code (`tests/lib/db_test.php`, `tests/modules/auth/…`).
+  Each test file returns an array of `description => static fn(): void`: no global functions to discover,
+  no name clashes, readable descriptions in the output.
+- **Unit**: functions in `lib/` and in `functions.php` are tested directly; the test database is SQLite
+  in memory or a temporary file, chosen through an environment variable as in production (12-factor).
+- **Integration**: pages and modules are tested with real HTTP requests to FrankenPHP
+  (status, security headers and CSP, htmx fragment versus page with layout, CSRF on non-GET methods).
+  The test server uses the same `Caddyfile.dev` on `http://127.0.0.1:<free port>` without the admin API
+  (variables `PEIRCE_ADDRESS` and `PEIRCE_ADMIN`), with database, log and Caddy's data in a temporary directory.
+  From the CLI `headers_list()` is empty: headers can only be verified this way.
+- **Outcome**: a non-zero exit code if a test fails, so `peirce test` works in CI/CD too.
+
+Only Lighthouse and the absence of browser console errors remain manual checks.
+
+## D17 — Everything in English
+
+The framework is meant for a public, international audience: code, identifiers, comments,
+user-facing and CLI messages, test descriptions, `docs/` and the project documents
+(CLAUDE.md, PRD, DECISIONS, TODO) are written in English.
