@@ -1,7 +1,7 @@
 # Libraries
 
 The libraries in `lib/` only define functions, each with its library's prefix.
-`bootstrap.php` loads them; `lib/test.php` and `lib/cli.php` are loaded only by the CLI.
+`bootstrap.php` loads them; `lib/cli.php`, `lib/migrate.php` and `lib/test.php` are loaded only by the CLI.
 Errors are never hidden: functions throw exceptions, which reach the global handler.
 
 ## config
@@ -95,9 +95,185 @@ the details go to the logs.
 | `errors_respond_500()` | discards the output produced so far, sets status 500 and prints `errors_page()` |
 | `errors_page(): string` | `views/500.php` inside the default layout |
 
+## sess
+
+Sessions in SQLite, without PHP's session extension (D21). The prefix is `sess_` because PHP's own
+`session_*` functions already exist.
+
+The front controller loads the session into `$g_session` before routing and saves it at the end of the request,
+also when a page ends with `http_redirect()`. Pages read it and change it through these functions, which take it
+by reference:
+
+```php
+if (http_method() === 'POST') {
+    // … check the password …
+    sess_regenerate($g_session);          // new token on login
+    sess_set($g_session, 'user_id', $id);
+    http_redirect('/dashboard');
+}
+
+$userId = sess_get($g_session, 'user_id');
+```
+
+How it works:
+
+- the cookie is `__Host-sid` (`Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`), with a random 32-byte token;
+  the database stores only its SHA-256;
+- data is stored as JSON: only scalars, arrays and `null`;
+- no cookie and no database row until something is stored;
+- a session expires after `SESSION_IDLE_TIMEOUT` seconds without requests (default 7200) and in any case
+  `SESSION_LIFETIME` seconds after it was created or regenerated (default 43200);
+- expired sessions are deleted when they are used and, once every hundred requests, all together.
+
+### `sess_get(array $session, string $key, mixed $default = null): mixed`
+
+A value from the session, or `$default`.
+
+### `sess_set(array &$session, string $key, mixed $value): void`
+
+Stores a JSON-serializable value.
+
+### `sess_forget(array &$session, string $key): void`
+
+Removes a value.
+
+### `sess_regenerate(array &$session): void`
+
+Gives the session a new token, deletes the old one and drops the CSRF token; the absolute lifetime restarts.
+Call it on login, logout and every privilege change (session fixation).
+
+### `sess_destroy(array &$session): void`
+
+Empties the session, deletes it and clears the cookie.
+
+### Lower-level functions
+
+Used by the front controller and the tests.
+
+| Function | What it does |
+|----------|--------------|
+| `sess_load(?string $cookie, int $now, ?PDO $pdo = null): array` | the session of a cookie token, or an empty one |
+| `sess_save(array $session, int $now, ?PDO $pdo = null): array` | writes it (or deletes it if empty) and returns it updated |
+| `sess_cookie(array $session): ?string` | the `Set-Cookie` value the response needs, or `null` |
+| `sess_respond(array $session, int $now): void` | save + cookie + occasional cleanup, at shutdown |
+| `sess_gc(int $now, ?PDO $pdo = null): int` | deletes expired sessions |
+| `sess_settings(): array` | `['idle' => …, 'lifetime' => …]` from the environment |
+| `sess_new_token()`, `sess_token_valid()`, `sess_key()` | token generation, format check, database key (SHA-256) |
+
+## security
+
+Output escaping and CSRF protection (D22). The security headers are set by the Caddyfile.
+
+### `e(string|int|float|null $value): string`
+
+Escapes a value for HTML text and quoted attributes (`htmlspecialchars` with `ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5`).
+It is the only function without a library prefix, because it is in every view. Escape everything you print:
+
+```php
+<h1><?= e($post['title']) ?></h1>
+<a href="/blog/<?= e($post['slug']) ?>">Read</a>
+```
+
+### CSRF
+
+Every request with a method other than GET, HEAD or OPTIONS is checked by the front controller before the page runs;
+if the check fails the answer is 403. A request passes only if:
+
+- it does not come from another site: when the browser sends `Sec-Fetch-Site`, it must be `same-origin`;
+- it carries the session's token, in the `_csrf` field or in the `X-CSRF-Token` header.
+
+In forms, print the field:
+
+```php
+<form method="post">
+    <?= csrf_field($g_session) ?>
+    …
+</form>
+```
+
+For htmx there is nothing to do: once the session has a token, the layout adds
+`hx-headers:inherited='{"X-CSRF-Token": "…"}'` to `<html>` and htmx sends it on every request.
+A page that sends non-GET htmx requests but has no form must create the token once with `csrf_token($g_session)`.
+
+| Function | What it does |
+|----------|--------------|
+| `csrf_token(array &$session): string` | the session's token, created on first use |
+| `csrf_field(array &$session): string` | `<input type="hidden" name="_csrf" value="…">` |
+| `csrf_htmx_attribute(array $session): string` | the `hx-headers:inherited` attribute for `<html>`, or `''` without a token |
+| `csrf_request_valid(array $session, array $server, array $post): bool` | the check run by the front controller |
+
 ## db
 
-SQLite connection.
+SQLite access: one connection per process, prepared queries only.
+
+Every query function takes the SQL, its parameters and, optionally, the connection (default `db_connection()`).
+Parameters are positional (`[1, 'x']` for `?`) or named (`['id' => 1]` for `:id`, with or without the colon).
+Each value is bound with its type: `int` and `bool` as integers, `null` as NULL, everything else as text
+(PDO has no float type: SQLite's type affinity still compares it correctly with `REAL` columns).
+Values never end up inside the SQL: never concatenate them into it.
+
+### `db_all(string $sql, array $params = [], ?PDO $pdo = null): array`
+
+Every row, as a list of associative arrays.
+
+```php
+$posts = db_all('SELECT id, title FROM posts WHERE draft = ? ORDER BY id DESC LIMIT ?', [false, 10]);
+```
+
+### `db_one(string $sql, array $params = [], ?PDO $pdo = null): ?array`
+
+The first row, or `null` if there is none.
+
+```php
+$post = db_one('SELECT * FROM posts WHERE id = :id', ['id' => $id]);
+if ($post === null) {
+    http_response_code(404);
+}
+```
+
+### `db_value(string $sql, array $params = [], ?PDO $pdo = null): mixed`
+
+The first column of the first row, or `null` if there is no row.
+
+```php
+$count = db_value('SELECT COUNT(*) FROM posts');
+```
+
+### `db_run(string $sql, array $params = [], ?PDO $pdo = null): int`
+
+Runs a statement that changes data and returns the number of affected rows.
+
+### `db_last_id(?PDO $pdo = null): int`
+
+Id of the last row inserted on the connection.
+
+```php
+db_run('INSERT INTO posts (title) VALUES (?)', [$title]);
+$id = db_last_id();
+```
+
+### `db_transaction(callable $fn, ?PDO $pdo = null): mixed`
+
+Runs `$fn` inside a transaction and returns its result: commit if it ends normally, rollback and rethrow if it throws.
+`$fn` receives the connection. It starts with `BEGIN IMMEDIATE`, which takes the write lock up front:
+with SQLite this avoids the deadlock of two transactions that both read first and then both try to write.
+Nested transactions throw `LogicException`.
+
+```php
+$postId = db_transaction(static function (PDO $tx) use ($title, $tags): int {
+    db_run('INSERT INTO posts (title) VALUES (?)', [$title], $tx);
+    $id = db_last_id($tx);
+    foreach ($tags as $tag) {
+        db_run('INSERT INTO post_tags (post_id, tag) VALUES (?, ?)', [$id, $tag], $tx);
+    }
+    return $id;
+});
+```
+
+### `db_query(string $sql, array $params = [], ?PDO $pdo = null): PDOStatement`
+
+Prepares and executes a query with typed binding; the functions above are built on it.
+Use it directly only when you need the statement itself (e.g. to iterate over a large result row by row).
 
 ### `db_connection(): PDO`
 
@@ -109,11 +285,3 @@ The process's connection, opened on the first call and then reused. The file com
 Opens a new connection with the framework's settings: exceptions on errors, associative fetch,
 native prepared statements, `journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout=5000`.
 Use it when you need a connection other than the process's (tests, CLI).
-
-```php
-$stmt = db_connection()->prepare('SELECT id, title FROM posts WHERE id = ?');
-$stmt->execute([$id]);
-$post = $stmt->fetch(); // ['id' => …, 'title' => …] or false
-```
-
-Always use prepared queries: never concatenate values into SQL.

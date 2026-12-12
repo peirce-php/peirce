@@ -62,7 +62,8 @@ The code must stay readable from top to bottom: no magic, no unnecessary abstrac
 A single tool, usable from the terminal and from CI/CD, in the style of Kamal but without Docker.
 It is written in PHP, runs with `frankenphp php-cli` and uses the framework itself (bootstrap and libraries):
 
-- creating a new project (`peirce new myblog`: the project name gives the database its name, `myblog.sqlite`);
+- creating a new project (`peirce new myblog`: the project name gives the database its name, `myblog.sqlite`),
+  with the core only or with a set of modules: `--auth`, `--dashboard` (+ auth), `--blog` (+ dashboard and auth), see D18;
 - development environment (`peirce dev`): starts FrankenPHP with the development Caddyfile and Tailwind in watch mode,
   which regenerates `public/css/style.css`; FrankenPHP's hot reload must keep working;
 - automated tests (`peirce test`);

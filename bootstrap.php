@@ -12,6 +12,8 @@ require __DIR__ . '/lib/log.php';
 require __DIR__ . '/lib/http.php';
 require __DIR__ . '/lib/errors.php';
 require __DIR__ . '/lib/db.php';
+require __DIR__ . '/lib/sess.php';
+require __DIR__ . '/lib/security.php';
 
 set_error_handler(errors_handle_error(...));
 set_exception_handler(errors_handle_exception(...));

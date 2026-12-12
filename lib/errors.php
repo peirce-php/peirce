@@ -57,7 +57,10 @@ function errors_handle_shutdown(): void
     }
 }
 
-/** Discards any output produced so far and sends the error page with status 500. */
+/**
+ * Discards any output produced so far and sends the error page with status 500.
+ * The page goes into a new buffer, so later shutdown functions can still send headers (the session cookie).
+ */
 function errors_respond_500(): void
 {
     while (ob_get_level() > 0) {
@@ -66,6 +69,7 @@ function errors_respond_500(): void
     if (!headers_sent()) {
         http_response_code(500);
     }
+    ob_start();
     echo errors_page();
 }
 

@@ -2,9 +2,6 @@
 
 declare(strict_types=1);
 
-$stmt = db_connection()->prepare('SELECT id, name FROM example_table ORDER BY id');
-$stmt->execute();
-
-foreach ($stmt->fetchAll() as $row) {
+foreach (db_all('SELECT id, name FROM example_table ORDER BY id') as $row) {
     echo '<p>' . htmlspecialchars($row['id'] . ' - ' . $row['name']) . '</p>';
 }

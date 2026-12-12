@@ -7,7 +7,7 @@ if (!isset($g_content)) {
 }
 ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en"<?= csrf_htmx_attribute($g_session ?? ['data' => []]) ?>>
 
 <head>
     <meta charset="UTF-8">

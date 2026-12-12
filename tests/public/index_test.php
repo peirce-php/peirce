@@ -12,6 +12,19 @@ $seed = static function (): void {
 };
 $seed();
 
+/**
+ * Opens a session by visiting the styleguide (its form prints the CSRF field).
+ *
+ * @return array{cookie: string, token: string, page: string}
+ */
+$openSession = static function (): array {
+    $response = test_http('GET', '/styleguide');
+    preg_match('/__Host-sid=([A-Za-z0-9_-]{43})/', $response['headers']['set-cookie'] ?? '', $cookie);
+    preg_match('/name="_csrf" value="([0-9a-f]{64})"/', $response['body'], $token);
+    return ['cookie' => $cookie[1] ?? '', 'token' => $token[1] ?? '', 'page' => $response['body']];
+};
+$form = ['Content-Type' => 'application/x-www-form-urlencoded'];
+
 return [
     'the home page answers 200 with the layout' => static function (): void {
         $response = test_http('GET', '/');
@@ -100,5 +113,89 @@ return [
         $entry = array_first($entries);
         test_assert_same(['info', 'Request completed', 404, 'GET'], [$entry['level'], $entry['msg'], $entry['status'], $entry['method']]);
         test_assert_true(!str_contains(test_http_log(), 'secret'), 'the query string does not end up in the log');
+    },
+    'a page without forms creates no session' => static function (): void {
+        $response = test_http('GET', '/');
+        test_assert_true(!isset($response['headers']['set-cookie']), 'no cookie');
+        test_assert_true(!str_contains($response['body'], 'hx-headers'), 'no htmx token');
+    },
+
+    'a page with a form opens a session with a hardened cookie' => static function (): void {
+        $response = test_http('GET', '/styleguide');
+        test_assert_true(
+            preg_match('/^__Host-sid=[A-Za-z0-9_-]{43}; Path=\/; Secure; HttpOnly; SameSite=Lax$/', $response['headers']['set-cookie'] ?? '') === 1,
+            $response['headers']['set-cookie'] ?? 'no cookie',
+        );
+    },
+
+    'the form field and the htmx header carry the same token' => static function () use ($openSession): void {
+        $session = $openSession();
+        test_assert_true($session['token'] !== '', 'token in the form');
+        test_assert_contains("<html lang=\"en\" hx-headers:inherited='{&quot;X-CSRF-Token&quot;:&quot;{$session['token']}&quot;}'>", $session['page']);
+    },
+
+    'the session is stored hashed in the database' => static function () use ($openSession): void {
+        $session = $openSession();
+        $stored = db_value('SELECT data FROM sessions WHERE id = ?', [hash('sha256', $session['cookie'])], db_connect(test_http_server()['db']));
+        test_assert_same(['_csrf' => $session['token']], json_decode((string) $stored, true));
+    },
+
+    'the session is kept across requests' => static function () use ($openSession): void {
+        $session = $openSession();
+        $again = test_http('GET', '/styleguide', ['Cookie' => '__Host-sid=' . $session['cookie']]);
+        test_assert_true(!isset($again['headers']['set-cookie']), 'cookie not resent');
+        test_assert_contains('value="' . $session['token'] . '"', $again['body']);
+    },
+
+    'POST without a token is rejected with 403 before the page runs' => static function () use ($form): void {
+        $response = test_http('POST', '/styleguide', $form, 'name=x');
+        test_assert_same(403, $response['status']);
+        test_assert_contains('Forbidden', $response['body']);
+        test_assert_true(!str_contains($response['body'], '<h1>Styleguide</h1>'), 'the page did not run');
+    },
+
+    'POST with the session cookie but a wrong token is rejected' => static function () use ($openSession, $form): void {
+        $session = $openSession();
+        $response = test_http('POST', '/styleguide', [...$form, 'Cookie' => '__Host-sid=' . $session['cookie']], '_csrf=' . str_repeat('0', 64));
+        test_assert_same(403, $response['status']);
+    },
+
+    'POST with the token from another session is rejected' => static function () use ($openSession, $form): void {
+        $mine = $openSession();
+        $theirs = $openSession();
+        $response = test_http('POST', '/styleguide', [...$form, 'Cookie' => '__Host-sid=' . $mine['cookie']], '_csrf=' . $theirs['token']);
+        test_assert_same(403, $response['status']);
+    },
+
+    'POST with the right form token reaches the page' => static function () use ($openSession, $form): void {
+        $session = $openSession();
+        $response = test_http('POST', '/styleguide', [...$form, 'Cookie' => '__Host-sid=' . $session['cookie']], '_csrf=' . $session['token'] . '&name=x');
+        test_assert_same(200, $response['status']);
+        test_assert_contains('<h1>Styleguide</h1>', $response['body']);
+    },
+
+    'an htmx request with the X-CSRF-Token header reaches the page' => static function () use ($openSession): void {
+        $session = $openSession();
+        $response = test_http('POST', '/htmx', [
+            'Cookie' => '__Host-sid=' . $session['cookie'],
+            'X-CSRF-Token' => $session['token'],
+            'HX-Request' => 'true',
+            'HX-Request-Type' => 'partial',
+        ]);
+        test_assert_same(200, $response['status']);
+        test_assert_same("<p>Hello</p>\n", $response['body']);
+    },
+
+    'a cross-site request is rejected even with the right token' => static function () use ($openSession, $form): void {
+        $session = $openSession();
+        $response = test_http('POST', '/styleguide', [...$form, 'Cookie' => '__Host-sid=' . $session['cookie'], 'Sec-Fetch-Site' => 'cross-site'], '_csrf=' . $session['token']);
+        test_assert_same(403, $response['status']);
+    },
+
+    'an expired cookie is cleared' => static function () use ($openSession): void {
+        $session = $openSession();
+        db_run('UPDATE sessions SET expires_at = 0 WHERE id = ?', [hash('sha256', $session['cookie'])], db_connect(test_http_server()['db']));
+        $response = test_http('GET', '/', ['Cookie' => '__Host-sid=' . $session['cookie']]);
+        test_assert_same('__Host-sid=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0', $response['headers']['set-cookie'] ?? null);
     },
 ];

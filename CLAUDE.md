@@ -43,8 +43,9 @@ so Lighthouse can be measured locally (D13). Caddy's local certificate must be t
 on first start Caddy asks for the sudo password and installs it by itself. Alternatively, with the server running,
 run `frankenphp trust` in another terminal (it uses the admin API on `localhost:2019`; do not run it with `sudo`).
 
-For now `database.sqlite` is only a test database managed by hand (e.g. with DB Browser for SQLite): there are no migrations.
-The real database will be created by the auth module and named after the project (`peirce new myblog` → `myblog.sqlite`), see D12.
+For now `database.sqlite` is the development database (`DB_PATH` default); `./peirce migrate` brings its schema up to date (D20).
+Schema changes are new numbered SQL files in `migrations/`, never edits to applied ones.
+The database belongs to the core and will be named after the project (`peirce new myblog` → `myblog.sqlite`), see D12 and D19.
 Project creation, the development environment (`peirce dev`: FrankenPHP + Tailwind in watch mode),
 migrations, seeds, VPS hardening and deploy will all go through the project CLI (see D10 and D13):
 do not introduce alternative scripts for these operations.
@@ -64,6 +65,7 @@ modules/<name>/ *       index.php (pages), functions.php (functions, loaded by t
 views/                  core pages; _layout.php is the default layout
 input.css               Tailwind source; public/css/style.css is generated, never edit it by hand
 Caddyfile.dev           development configuration (D13); production Caddyfile *
+migrations/             core migrations, NNNN_description.sql (D20)
 tests/                  tests, mirroring the structure of the code (D16); fixtures in tests/fixtures/*.fixture.php
 docs/                   documentation in Markdown, published on GitHub Pages (D15)
 dev/hot-reload/         hot reload JS client, third-party, development only (D14): do not modify it
@@ -87,14 +89,18 @@ dev/hot-reload/         hot reload JS client, third-party, development only (D14
 Files included via `require` share the scope of `public/index.php`. Variables of this scope
 have the `g_` prefix, so they are recognizable as globals wherever they appear.
 Pages and modules can read `$g_viewDir`, `$g_route` (path without query string) and `$g_hxRequest`
-(true if only the fragment must be sent, see `http_wants_fragment()`), and can reassign `$g_layout`.
+(true if only the fragment must be sent, see `http_wants_fragment()`), can reassign `$g_layout`, and change
+`$g_session` only through the `sess_*`/`csrf_*` functions (by reference, D21). The front controller saves the
+session at shutdown, so keep the whole response inside its output buffer.
 Their output (echo) goes into the buffer and becomes `$g_content`, which the layout prints.
 If you change any of these variables, update this section and `docs/structure.md`.
 
 ### Libraries
 
 - Files in `lib/` and modules' `functions.php` **only define functions**, no code runs on include.
-- Every function has the **prefix** of its library or module (`db_`, `auth_`, `csrf_`…).
+- Every function has the **prefix** of its library or module (`db_`, `auth_`, `csrf_`…). Two deliberate exceptions:
+  `e()` for escaping (it is in every view) and `sess_` for `lib/sess.php` (PHP owns `session_*`).
+  Never use PHP's session extension (`session_start()`…): sessions are our own (D21).
 - Errors are never hidden: no `catch` that returns `null`, exceptions reach the global handler.
   The bootstrap also turns warnings and notices into `ErrorException`.
 - `lib/test.php` is loaded only by the CLI, never by the bootstrap: do not use it in application code.
@@ -115,8 +121,8 @@ If you change any of these variables, update this section and `docs/structure.md
 
 ## Quality requirements (for every change)
 
-- **Security — OWASP ASVS 5.0 L2**: escape every output, prepared queries only,
-  CSRF on every non-GET request, passwords with Argon2id, server-side authorization checks
+- **Security — OWASP ASVS 5.0 L2**: escape every output with `e()`, prepared queries only (`db_*`),
+  CSRF on every non-GET request (checked by the front controller; forms print `csrf_field($g_session)`), passwords with Argon2id, server-side authorization checks
   with deny by default, no error details for the user.
 - **12-factor**: configuration from environment variables, logs to stdout/stderr (never to files),
   processes without local state (sessions in SQLite).

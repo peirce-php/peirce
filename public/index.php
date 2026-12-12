@@ -4,33 +4,48 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/bootstrap.php';
 
+// The whole response stays buffered until the end: the session cookie is sent at shutdown (D21).
+ob_start();
+
 // Contract with pages and modules: see docs/structure.md, "Contract between front controller and pages".
 $g_viewDir = dirname(__DIR__) . '/views/';
 $g_layout = $g_viewDir . '_layout.php';
 $g_route = http_path($_SERVER['REQUEST_URI'] ?? '/');
 $g_hxRequest = http_wants_fragment($_SERVER);
+$g_session = sess_load($_COOKIE[SESS_COOKIE] ?? null, time());
+
+// Saved even when a page ends with http_redirect(), which exits.
+register_shutdown_function(static function () use (&$g_session): void {
+    sess_respond($g_session, time());
+});
 
 // The same URL answers with the whole page or with the fragment: caches must tell them apart.
 header('Vary: HX-Request-Type');
 
 ob_start();
-switch (http_segment($g_route)) {
-    // Modules receive their whole prefix, e.g.: case 'blog': require dirname(__DIR__) . '/modules/blog/index.php'; break;
+if (!csrf_request_valid($g_session, $_SERVER, $_POST)) {
+    // Deny by default (D22): the page never runs.
+    http_response_code(403);
+    require $g_viewDir . '403.php';
+} else {
+    switch (http_segment($g_route)) {
+        // Modules receive their whole prefix, e.g.: case 'blog': require dirname(__DIR__) . '/modules/blog/index.php'; break;
 
-    default:
-        // Core pages answer only to their exact path.
-        $g_page = match ($g_route) {
-            '/' => 'home.php',
-            '/about' => 'about.php',
-            '/styleguide' => 'styleguide.php',
-            '/htmx' => 'hello.php',
-            default => null,
-        };
-        if ($g_page === null) {
-            http_response_code(404);
-            $g_page = '404.php';
-        }
-        require $g_viewDir . $g_page;
+        default:
+            // Core pages answer only to their exact path.
+            $g_page = match ($g_route) {
+                '/' => 'home.php',
+                '/about' => 'about.php',
+                '/styleguide' => 'styleguide.php',
+                '/htmx' => 'hello.php',
+                default => null,
+            };
+            if ($g_page === null) {
+                http_response_code(404);
+                $g_page = '404.php';
+            }
+            require $g_viewDir . $g_page;
+    }
 }
 $g_content = ob_get_clean();
 

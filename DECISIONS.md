@@ -156,3 +156,76 @@ Only Lighthouse and the absence of browser console errors remain manual checks.
 The framework is meant for a public, international audience: code, identifiers, comments,
 user-facing and CLI messages, test descriptions, `docs/` and the project documents
 (CLAUDE.md, PRD, DECISIONS, TODO) are written in English.
+
+## D18 — `peirce new` chooses the modules to copy
+
+`peirce new <name>` creates a project with the core and, optionally, a ready-made set of modules:
+
+| Option | Modules copied |
+|--------|----------------|
+| (none) | core only |
+| `--auth` | auth |
+| `--dashboard` | dashboard, auth |
+| `--blog` | blog, dashboard, auth |
+
+The options follow the dependency chain (blog lives inside the dashboard, the dashboard needs auth),
+so each one includes everything it depends on and no combination can leave a module without its prerequisites.
+The options are mutually exclusive: the widest one is enough. The modules are copied into the new project,
+which then owns them and can change them freely; the `case` lines of the front controller's switch
+are written for the copied modules only (D5: the list of modules stays explicit).
+
+## D19 — The database belongs to the core (amends D12)
+
+Sessions and CSRF protection are core features (ASVS: CSRF on every non-GET request, in every project),
+and sessions live in SQLite (12-factor: no local state). So the core needs the database even in a project
+created without modules. `peirce new <name>` always creates `<name>.sqlite` and applies the core migrations;
+modules add their own tables through their migrations (auth: users…).
+The naming rule of D12 stays: the file is named after the project.
+
+## D20 — Migrations: numbered SQL files, forward only
+
+- **Files**: plain SQL, `migrations/NNNN_description.sql` for the core and, later,
+  `modules/<name>/migrations/NNNN_description.sql` for each module. No PHP migrations: a schema change is SQL.
+- **Order**: the core first, then the modules in the same explicit order used everywhere else (D5);
+  inside a source, by file name. A migration's id is `<source>/<file>` (e.g. `core/0001_sessions.sql`).
+- **Tracking**: the `schema_migrations` table records id, checksum (SHA-256) and time of each applied migration.
+  Changing a migration that was already applied is an error: write a new one instead.
+- **Atomicity**: each migration runs in its own transaction together with its `schema_migrations` row.
+- **Forward only**: no down migrations. To undo, write a new migration (and restore a backup if data was lost).
+- **Command**: `peirce migrate` applies the pending migrations to the database in `DB_PATH`.
+  The test server applies them to its temporary database before starting.
+
+## D21 — Our own sessions, without PHP's session extension
+
+PHP's session extension can store sessions in SQLite only through a save handler: the callable form of
+`session_set_save_handler()` is deprecated (PHP 8.4+) and the remaining form needs an object implementing
+`SessionHandlerInterface`, i.e. a class (D1). So sessions are implemented in `lib/sess.php`:
+
+- a random token (32 bytes, base64url) in the `__Host-sid` cookie (`Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`,
+  no `Max-Age`: it ends with the browser); the database stores only its SHA-256, so a leaked database
+  does not leak usable tokens;
+- data as JSON (never `unserialize`), in the `sessions` table (core migration);
+- idle timeout and absolute lifetime enforced server side (`SESSION_IDLE_TIMEOUT`, `SESSION_LIFETIME`);
+- no cookie and no row until there is something to store;
+- `sess_regenerate()` issues a new token and deletes the old row (on login and privilege changes).
+
+The front controller owns the state as `$g_session`: it loads it before routing and saves it in a shutdown
+function, so changes are kept even when a page ends with `http_redirect()` (which exits).
+Functions take `$g_session` by reference (`sess_set($g_session, 'user_id', 1)`): explicit, safe for a future
+worker mode, and a write cannot get lost by forgetting a reassignment. The whole response stays in an output
+buffer until the end, so the session cookie can still be sent at shutdown.
+
+## D22 — CSRF: session token plus Fetch Metadata
+
+Every request with a method other than GET, HEAD or OPTIONS is checked by the front controller before routing;
+a failed check answers 403 and the page never runs (deny by default):
+
+- **Fetch Metadata**: if the browser sends `Sec-Fetch-Site` and it is not `same-origin`, the request is rejected;
+- **token**: the request must carry the session's CSRF token, in the `_csrf` form field or in the `X-CSRF-Token` header,
+  compared with `hash_equals()`.
+
+Forms print the field with `csrf_field($g_session)`. For htmx, the layout puts
+`hx-headers:inherited='{"X-CSRF-Token": "…"}'` on `<html>` whenever the session has a token
+(static JSON: no `js:`, the CSP stays strict). The token is created on first use, so anonymous pages without forms
+create no session. A page that sends non-GET htmx requests without any form calls `csrf_token($g_session)` once.
+`sess_regenerate()` drops the token: a new one is issued after login.

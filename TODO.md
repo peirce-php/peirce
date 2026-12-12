@@ -31,10 +31,10 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] `config.php` — reading environment variables
 - [x] `log.php`, `errors.php`
 - [x] `http.php` — path, method, `http_wants_fragment()`, `http_redirect()`
-- [ ] `security.php` — `e()`, CSRF, security headers
-- [ ] `db.php` — connection done; helpers for prepared queries and transactions still missing
-- [ ] `session.php` — sessions in SQLite, `__Host-` `HttpOnly` `Secure` `SameSite=Lax` cookie
-- [ ] `auth.php` — Argon2id, `session_regenerate_id` on login, `auth_require()`, `auth_can()`
+- [x] `security.php` — `e()`, CSRF token + Sec-Fetch-Site checked by the front controller (D22); security headers stay in the Caddyfile
+- [x] `db.php` — connection, typed prepared queries (`db_all`, `db_one`, `db_value`, `db_run`), `db_transaction`
+- [x] `sess.php` — our own sessions in SQLite (D21), `__Host-sid` cookie `HttpOnly` `Secure` `SameSite=Lax`, idle and absolute timeouts
+- [ ] `auth.php` — Argon2id, `sess_regenerate()` on login, `auth_require()`, `auth_can()`
 - [ ] `validate.php`, `flash.php`, `ratelimit.php`
 - [ ] `view.php` — `$title` and `$description` per page
 
@@ -54,9 +54,11 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 
 ## Project CLI
 
-- [ ] `peirce new <name>` — creates the project and the `<name>.sqlite` database
+- [ ] `peirce new <name> [--auth|--dashboard|--blog]` — creates the project and the `<name>.sqlite` database,
+      copying the chosen modules with their dependencies (D18)
 - [ ] `peirce dev` — FrankenPHP with the development Caddyfile + Tailwind in watch mode
-- [ ] Migrations and seeds
+- [x] Migrations (D20): `lib/migrate.php`, `peirce migrate`, core `migrations/`
+- [ ] Seeds
 - [ ] VPS hardening
 - [ ] Deploy (from the terminal and from CI/CD)
 - [ ] Lighthouse 100/100 check
@@ -68,7 +70,7 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] Set up `docs/` for GitHub Pages with Jekyll (`_config.yml`, `index.md`)
 - [ ] Philosophy and principles
 - [x] Project structure and the front controller / modules / pages contract
-- [ ] Reference of the `lib/` functions (written together with each library; done: config, log, errors, http, db, test)
+- [ ] Reference of the `lib/` functions (written together with each library; done: config, log, errors, http, db, sess, security, migrate, test)
 - [ ] auth, dashboard, blog modules
-- [ ] Project CLI (written together with each command; done: `test`, `help`)
+- [ ] Project CLI (written together with each command; done: `test`, `migrate`, `help`)
 - [ ] Enable GitHub Pages (branch `main`, directory `/docs`) at the first public push

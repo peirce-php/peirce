@@ -12,6 +12,20 @@ Exit codes: `0` success, `1` the operation failed (for example a failing test), 
 
 ## Commands
 
+### `peirce migrate`
+
+Applies the pending migrations to the database in `DB_PATH` (default `database.sqlite`) and lists them:
+
+```sh
+$ ./peirce migrate
+Applied core/0001_sessions.sql
+$ ./peirce migrate
+Nothing to migrate.
+```
+
+It stops with an error if a migration that was already applied has been changed or deleted.
+See [Migrations](migrations.md).
+
 ### `peirce test [path…]`
 
 Runs the tests. With no arguments it runs every `*_test.php` file under `tests/`.

@@ -83,7 +83,8 @@ echo 'Hello, world!';</code></pre>
 
 <section>
     <h2>Forms</h2>
-    <form onsubmit="return false">
+    <form method="post">
+        <?= csrf_field($g_session) ?>
         <label for="name">Name</label>
         <input id="name" name="name" placeholder="Jane Doe">
 

@@ -19,6 +19,7 @@ function cli_main(array $argv, string $root): int
 
     return match ($command) {
         'test' => cli_test($args, $root),
+        'migrate' => cli_migrate($root),
         'help', '--help', '-h' => cli_help(),
         default => cli_unknown($command),
     };
@@ -30,6 +31,7 @@ function cli_help(): int
         Usage: peirce <command> [arguments]
 
         Commands:
+          migrate        apply the pending database migrations (database: DB_PATH)
           test [path…]   run the tests (default: tests/); accepts directories and files
           help           show this help
 
@@ -55,4 +57,16 @@ function cli_test(array $args, string $root): int
     $exitCode = test_exit_code($results);
     fwrite($exitCode === 0 ? STDOUT : STDERR, test_report($results, $root));
     return $exitCode;
+}
+
+/**
+ * `peirce migrate`: applies the pending migrations (D20) to the database in DB_PATH.
+ */
+function cli_migrate(string $root): int
+{
+    $applied = migrate_run(db_connection(), migrate_files(migrate_sources($root)));
+    fwrite(STDOUT, $applied === []
+        ? 'Nothing to migrate.' . PHP_EOL
+        : implode('', array_map(static fn(string $id): string => "Applied $id" . PHP_EOL, $applied)));
+    return 0;
 }

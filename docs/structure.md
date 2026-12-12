@@ -6,6 +6,7 @@ bootstrap.php      loads the libraries and registers the error handlers (HTTP an
 lib/               framework libraries: function definitions only
 views/             core pages; _layout.php is the layout, 404.php and 500.php the error pages
 peirce             project CLI
+migrations/        core database migrations (numbered SQL files)
 tests/             tests, mirroring the structure of the code
 docs/              this documentation
 Caddyfile.dev      development configuration, same as production except for the address
@@ -14,7 +15,7 @@ Caddyfile.dev      development configuration, same as production except for the 
 ## Bootstrap
 
 `bootstrap.php` is the only file with side effects. It loads the libraries in an explicit order
-(`config`, `log`, `http`, `errors`, `db`) and registers three handlers:
+(`config`, `log`, `http`, `errors`, `db`, `sess`, `security`) and registers three handlers:
 
 - **errors**: warnings and notices become `ErrorException` (the `@` operator is still respected);
 - **uncaught exceptions**: details go to the log; over HTTP a generic 500 page inside the layout,
@@ -27,13 +28,17 @@ Both the front controller and the CLI use it, so it never assumes an HTTP reques
 ## Request lifecycle
 
 1. `public/index.php` includes the bootstrap.
-2. It computes `$g_route` (the path without query string) and `$g_hxRequest`.
-3. It opens an output buffer and switches on the **first segment** of the path:
+2. It opens an output buffer that holds the whole response until the end.
+3. It computes `$g_route` (the path without query string) and `$g_hxRequest`, loads the session into `$g_session`
+   and registers its saving at shutdown.
+4. Requests other than GET, HEAD and OPTIONS must pass the CSRF check; otherwise the answer is 403 and no page runs.
+5. It switches on the **first segment** of the path:
    - a module receives every request under its prefix (`/blog`, `/blog/…`);
    - core pages answer only to their exact path (`/about`, but not `/about/` or `/about/x`);
    - anything else is a 404.
-4. The page's output becomes `$g_content`.
-5. For a partial htmx request only `$g_content` is sent, otherwise the layout that contains it.
+6. The page's output becomes `$g_content`.
+7. For a partial htmx request only `$g_content` is sent, otherwise the layout that contains it.
+8. At shutdown the session is saved and, if needed, its cookie is sent.
 
 ## Contract between front controller and pages
 
@@ -45,6 +50,7 @@ Variables of this scope have the `g_` prefix:
 | `$g_viewDir` | read | the `views/` directory, with a trailing `/` |
 | `$g_route` | read | request path without query string, e.g. `/blog/2026/post` |
 | `$g_hxRequest` | read | `true` if only the fragment must be sent |
+| `$g_session` | through the `sess_*` and `csrf_*` functions | the session state (see [sess](libraries.md#sess)) |
 | `$g_layout` | read and write | layout to use; a module can replace it with its own |
 | `$g_content` | (for the layout) | the page's output, printed by the layout |
 
@@ -68,5 +74,7 @@ All configuration comes from environment variables (see [`config_get()`](librari
 | Variable | Default | Use |
 |----------|---------|-----|
 | `DB_PATH` | `database.sqlite` in the project root | SQLite file |
+| `SESSION_IDLE_TIMEOUT` | `7200` | seconds without requests after which a session expires |
+| `SESSION_LIFETIME` | `43200` | seconds after which a session expires however active |
 | `PEIRCE_ADDRESS` | `https://localhost:8443` | address in `Caddyfile.dev`; only `peirce test` changes it |
 | `PEIRCE_ADMIN` | `localhost:2019` | Caddy's admin API; `peirce test` turns it `off` |
