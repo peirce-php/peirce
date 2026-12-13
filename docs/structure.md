@@ -5,7 +5,8 @@ public/index.php   front controller: the only HTTP entry point
 bootstrap.php      loads the libraries and the modules' functions, registers the error handlers (HTTP and CLI)
 lib/               framework libraries: function definitions only
 modules/           modules (see modules.md): functions, pages, views, migrations
-views/             core pages; _layout.php is the layout, 403.php, 404.php, 429.php and 500.php the error pages
+views/             core pages; _layout.php is the layout, _head.php the start of every page (shared by the layouts),
+                   403.php, 404.php, 429.php and 500.php the error pages
 peirce             project CLI
 migrations/        core database migrations (numbered SQL files)
 tests/             tests, mirroring the structure of the code

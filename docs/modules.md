@@ -13,7 +13,7 @@ modules/<name>/
 The project's modules are listed in `bootstrap.php`, in dependency order (D24):
 
 ```php
-const PEIRCE_MODULES = ['auth'];
+const PEIRCE_MODULES = ['auth', 'dashboard'];
 ```
 
 This is the only list of modules (D24, D29):
@@ -67,13 +67,23 @@ role come from the seeds or from whatever the application decides, never from th
 
 `auth_nav($g_session)` prints "Register · Log in" for an anonymous visitor and "Hello, <email> · Log out" for a
 logged-in user (log out is a POST form with the CSRF field). The core layout does not print it, because it must work
-without the module: add it to your layout's `<nav>` if you want it. The dashboard layout will always show it.
+without the module: add it to your layout's `<nav>` if you want it. The dashboard layout always shows it.
+
+Call it at the top of the layout, before `views/_head.php`: for a logged-in user it creates the CSRF token, which
+`_head.php` puts on `<html>` for htmx requests.
 
 ```php
-<nav>
-    <a href="/">Home</a>
-    <?= auth_nav($g_session) ?>
-</nav>
+<?php
+$g_accountNav = auth_nav($g_session);
+require config_root() . '/views/_head.php';
+?>
+<body>
+    <header>
+        <nav>
+            <a href="/">Home</a>
+            <?= $g_accountNav ?>
+        </nav>
+    </header>
 ```
 
 Rate limits (D25), as `[hits, seconds]`:
@@ -258,3 +268,54 @@ if ($retryAfter > 0) {
 // … on failure:
 auth_limits_hit($limits, $now);
 ```
+
+## dashboard
+
+The reserved area (D30): a layout with the account links and a sidebar of sections, and its home page at `/dashboard`.
+It depends on auth. Every page of the area requires a login; what each user may do there is checked by each page
+with `auth_can()`.
+
+```
+modules/dashboard/
+  functions.php       dashboard_* functions
+  index.php           /dashboard
+  views/_layout.php   the layout of the reserved area (DASHBOARD_LAYOUT)
+  views/home.php      the list of sections
+```
+
+### Sections
+
+The dashboard finds its sections in `PEIRCE_MODULES`, the same list that gives the routes (D29): every module except
+auth and the dashboard itself (`DASHBOARD_EXCLUDED_MODULES`), in the same order. A module's section is its page
+`/<module>/dashboard`, which lives in the module and goes through the module's own switch, like the rest of its
+pages: the blog has `/blog` (public) and `/blog/dashboard` (its management), both in `modules/blog/index.php`.
+So adding a module to `PEIRCE_MODULES` adds its section, and every module after the dashboard must have that page.
+
+A page of a section:
+
+```php
+dashboard_require($g_session, $g_route);   // anonymous → login, then back here
+$g_layout = DASHBOARD_LAYOUT;
+$g_title = 'Posts';
+$g_description = 'Manage the posts of the blog.';
+```
+
+The layout uses `views/_head.php` like the core layout, prints `auth_nav()` in the header and the sections in an
+`<aside><nav>`, with `aria-current="page"` on the current one. A `<body>` with an `<aside>` is a two-column layout
+in `input.css` (one column on narrow screens).
+
+### `dashboard_links(array $modules, string $route): array`
+
+The sections: for every module of `$modules` except those in `DASHBOARD_EXCLUDED_MODULES`, `label` (the name with the
+first letter uppercase, dashes as spaces), `url` (`/<module>/dashboard`) and `current` (`$route` is that page or below it).
+
+```php
+dashboard_links(['auth', 'dashboard', 'blog'], '/blog/dashboard/posts');
+// [['label' => 'Blog', 'url' => '/blog/dashboard', 'current' => true]]
+```
+
+### `dashboard_require(array $session, string $route): int`
+
+Id of the logged-in user. An anonymous visitor is redirected to `/auth/login?next=<route>`, so the login brings them
+back. Put it at the top of every page of the reserved area.
+

@@ -65,7 +65,7 @@ bootstrap.php           the only place with side effects: loads lib/, then the m
 lib/                    framework libraries: function definitions only
 peirce                  project CLI (D10), commands in lib/cli.php
 modules/<name>/         functions.php (loaded by the bootstrap), index.php (pages under /<name>), views/, migrations/
-views/                  core pages; _layout.php is the default layout
+views/                  core pages; _layout.php is the default layout, _head.php the <head> shared by every layout
 input.css               Tailwind source; public/css/style.css is generated, never edit it by hand
 Caddyfile.dev           development configuration (D13); production Caddyfile *
 migrations/             core migrations, NNNN_description.sql (D20)

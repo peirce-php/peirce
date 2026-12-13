@@ -49,7 +49,8 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] auth pages (D28): users table (module migration), `/auth/login`, `/auth/logout`, `/auth/register`,
       `/auth/password-reset`, `/auth/password`; breached passwords via Pwned Passwords
 - [x] auth: `auth_nav()` partial with the account links, to add to a layout's `<nav>` (the dashboard will always show it)
-- [ ] dashboard
+- [x] dashboard (D30): layout with sidebar, `/dashboard`, sections from `PEIRCE_MODULES` (`/<module>/dashboard`)
+- [ ] dashboard: hide the sections the user has no permission for (each module says which permission its section needs)
 - [ ] blog — post management inside the dashboard, public reading
 
 ## Quality

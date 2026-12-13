@@ -355,3 +355,17 @@ modules that is a second list to keep in step by hand, and `peirce new` would ha
 
 The module serving the request is available to pages and layouts as `$g_module` (`null` for core pages).
 
+## D30 — Dashboard: sections from `PEIRCE_MODULES`, pages in their modules
+
+- **Sections**: the dashboard lists every module of `PEIRCE_MODULES` except auth and itself, by name
+  (`DASHBOARD_EXCLUDED_MODULES`), in order. Excluding them by name rather than by position gives the same result with
+  the dependency order of D18, and keeps working if the list is ever ordered differently. No registry, no hooks: the
+  same list that gives routes (D29), functions and migrations.
+- **A section is the module's page `/<module>/dashboard`**, in the module and under its own prefix: the dashboard routes
+  only `/dashboard`, and a module keeps all of its pages, public and reserved, in its own switch.
+- **Access**: the area requires a login (`dashboard_require()`, which comes back to the page after the login);
+  permissions are checked by each page with `auth_can()`, deny by default.
+- **Layout**: its own (`DASHBOARD_LAYOUT`), sharing `views/_head.php` with the core layout, so the `<head>` (CSS, htmx,
+  CSRF header, hot reload) is written once. The account links (`auth_nav()`) are always in its header, created before
+  the `<head>` so the CSRF header for htmx is on `<html>` from the first page.
+

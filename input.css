@@ -120,6 +120,44 @@
         font-size: 0.875rem;
     }
 
+    /* Sidebar layout (e.g. the dashboard): <body><header/><aside><nav/></aside><main/><footer/></body>.
+       Full width; on narrow screens the sidebar goes above the content. */
+    body:has(> aside) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto auto 1fr auto;
+    }
+
+    body:has(> aside) > :where(header, main, footer) {
+        max-width: none;
+    }
+
+    body:has(> aside) > header {
+        border-bottom: 1px solid var(--border);
+    }
+
+    body:has(> aside) > aside {
+        padding: 1rem var(--gutter);
+        border-bottom: 1px solid var(--border);
+    }
+
+    @media (min-width: 48rem) {
+        body:has(> aside) {
+            grid-template-columns: 14rem minmax(0, 1fr);
+            grid-template-rows: auto 1fr auto;
+        }
+
+        body:has(> aside) > :where(header, footer) {
+            grid-column: 1 / -1;
+        }
+
+        body:has(> aside) > aside {
+            padding-block: var(--space-section);
+            border-bottom: 0;
+            border-right: 1px solid var(--border);
+        }
+    }
+
     :where(section) {
         margin-bottom: var(--space-section);
     }

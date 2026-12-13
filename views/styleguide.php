@@ -81,6 +81,10 @@ echo 'Hello, world!';</code></pre>
             <button data-variant="secondary outline">Log out</button>
         </form>
     </nav>
+    <p>
+        Sidebar layout: a <code>&lt;body&gt;</code> with an <code>&lt;aside&gt;&lt;nav&gt;</code> between header and main
+        becomes two columns (one on narrow screens). It is a page layout, so it cannot be shown here: see the dashboard.
+    </p>
 </section>
 
 <section>
