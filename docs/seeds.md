@@ -56,10 +56,11 @@ No password is written anywhere: not in a file, a variable or a command line.
 3. The administrator gets an email "Choose your password" and opens the link within an hour.
    If it expires, `/auth/password-reset` sends a new one: the account exists already.
 
-In development the same email arrives in Mailpit (`http://localhost:8025`):
+In development, write your email as `ADMIN_EMAIL` in `.env` and, with `./peirce dev` running, seed: the email arrives
+in Mailpit (`http://localhost:8025`).
 
 ```sh
-$ ADMIN_EMAIL=me@example.com ./peirce seed
+$ ./peirce seed
 Seeded auth/0001_admin.php
 Seeded blog/0001_demo.dev.php
 ```

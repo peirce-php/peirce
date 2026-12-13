@@ -118,6 +118,19 @@ responses and a cache must not mix them up.
 
 All configuration comes from environment variables (see [`config_get()`](libraries.md#config)).
 
+In development they come from `.env` at the project's root (D39), which `peirce new` writes and `peirce dev` creates
+when it is missing, with the development values (`APP_ENV`, `APP_URL`, `MAIL_URL`, `MAIL_FROM`, an empty
+`ADMIN_EMAIL`). `./peirce` reads it at the start of every command except `test`, and passes it to the processes it
+starts (FrankenPHP, Tailwind, Mailpit); a variable already set in the environment wins over the file. It is never
+committed (`.gitignore`) and never read by requests on their own: `frankenphp run` without `peirce dev` does not see
+it. In production the variables are the real ones of the server.
+
+```sh
+# .env — NAME=value per line, # comments, values optionally quoted
+APP_ENV=development
+ADMIN_EMAIL=me@example.com
+```
+
 | Variable | Default | Use |
 |----------|---------|-----|
 | `APP_NAME` | the project's name (`PEIRCE_APP`: `my-blog` → `My blog`) | site name, at the end of every page title and in the layout |

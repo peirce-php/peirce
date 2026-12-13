@@ -22,6 +22,6 @@ Three standalone binaries, no package manager:
 - [Mailpit](https://mailpit.axllent.org): catches the emails sent in development (SMTP on `localhost:1025`, web UI on `http://localhost:8025`)
 
 ```sh
-./peirce dev     # https://localhost:8443, emails on http://localhost:8025; Ctrl+C stops everything
+./peirce dev     # https://localhost:8443, emails on http://localhost:8025; Ctrl+C stops everything (writes .env the first time)
 ./peirce test
 ```

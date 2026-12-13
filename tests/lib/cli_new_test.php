@@ -82,7 +82,7 @@ return [
             test_assert_true($files[$path]['framework'] ?? false, "$path is a framework file");
         }
         foreach (['app.php', 'views/home.php', 'views/_layout.php', 'input.css', 'modules/auth/module.php', 'tests/modules/auth/pages_test.php',
-                  'tests/fixtures/auth/pwned/5BAA6.txt', 'tests/views/pages_test.php', 'public/robots.txt', '.gitignore', 'README.md'] as $path) {
+                  'tests/fixtures/auth/pwned/5BAA6.txt', 'tests/views/pages_test.php', 'public/robots.txt', '.gitignore', 'README.md', '.env'] as $path) {
             test_assert_true(isset($files[$path]) && !$files[$path]['framework'], "$path is an application file");
         }
         foreach (array_keys($files) as $path) {
@@ -113,6 +113,8 @@ return [
         test_assert_same(0, $created['code'], $created['stderr']);
         test_assert_contains('Created shop (Peirce ', $created['stdout']);
         test_assert_true(is_executable($dir . '/shop/peirce'), './peirce is executable');
+        test_assert_same(cli_env_development(), file_get_contents($dir . '/shop/.env'), 'the development .env');
+        test_assert_contains('.env', (string) file_get_contents($dir . '/shop/.gitignore'));
         test_assert_same(realpath($dir . '/shop'), cli_project_root($dir . '/shop/views'));
         test_assert_same(null, cli_project_root($dir));
 

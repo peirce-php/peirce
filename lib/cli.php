@@ -24,6 +24,15 @@ function cli_main(array $argv, string $root, ?string $cwd = null): int
     if ($command !== 'new' && !is_file($root . '/peirce.lock') && $project !== null && $project !== realpath($root)) {
         cli_delegate($project, array_slice($argv, 1));
     }
+    // The local .env (D39): not for `test`, which must give the same result everywhere, nor for `new`, which works on
+    // another directory. `dev` writes the development one if there is none.
+    if ($command === 'dev' && !file_exists($root . '/.env')) {
+        file_put_contents($root . '/.env', cli_env_development());
+        fwrite(STDOUT, 'Created .env with the development values.' . PHP_EOL);
+    }
+    if (!in_array($command, ['test', 'new'], true)) {
+        cli_env_load($root . '/.env');
+    }
 
     return match ($command) {
         'new' => cli_new($args, $root, $cwd),
@@ -34,6 +43,52 @@ function cli_main(array $argv, string $root, ?string $cwd = null): int
         'help', '--help', '-h' => cli_help(),
         default => cli_unknown($command),
     };
+}
+
+/** The development mail server: Mailpit, started by `peirce dev`. */
+const CLI_DEV_MAIL_URL = 'smtp://localhost:1025';
+
+/**
+ * The .env of a development environment (D39), written by `peirce new` and by `peirce dev` when there is none.
+ * The only place with the development values.
+ */
+function cli_env_development(): string
+{
+    $mail = CLI_DEV_MAIL_URL;
+    return <<<ENV
+        # Local configuration (D39): read by ./peirce, never committed. In production the real environment variables
+        # are used instead; a variable already set in the environment wins over this file. See docs/structure.md.
+        APP_ENV=development
+        APP_URL=https://localhost:8443
+        MAIL_URL=$mail
+        MAIL_FROM=noreply@peirce.test
+
+        # The first administrator (auth module): write your email here, then run ./peirce seed
+        ADMIN_EMAIL=
+
+        ENV;
+}
+
+/**
+ * Puts the variables of the env file $file into the environment of this process, and so of the processes it starts,
+ * except those already set: the real environment wins. A missing file sets nothing. Returns the names set.
+ *
+ * @return list<string>
+ */
+function cli_env_load(string $file): array
+{
+    if (!is_file($file)) {
+        return [];
+    }
+    $set = [];
+    foreach (config_env_parse((string) file_get_contents($file)) as $name => $value) {
+        if (getenv($name) !== false || isset($_SERVER[$name])) {
+            continue;
+        }
+        putenv("$name=$value");
+        $set[] = $name;
+    }
+    return $set;
 }
 
 function cli_help(): int
@@ -141,7 +196,7 @@ function cli_dev_find(string $binary, string $path): ?string
 /**
  * What `peirce dev` runs: the commands by name and the environment they get on top of the current one.
  * Without Tailwind there is nothing to run (processes is empty); without Mailpit emails go to the log.
- * MAIL_URL, MAIL_FROM, APP_URL and APP_ENV are set only if the environment does not already have them.
+ * The development values come from .env (D39): the plan changes only MAIL_URL, to the log, when Mailpit is missing.
  *
  * @param array{tailwindcss: ?string, mailpit: ?string} $binaries
  * @param array<string, string> $env
@@ -164,18 +219,11 @@ function cli_dev_plan(string $root, string $frankenphp, array $binaries, array $
     } else {
         $notices[] = 'Mailpit not found in PATH: emails go to the log (see README.md to install it).';
     }
+    // The development values come from .env (D39). Only one is changed: without Mailpit, its address would make every
+    // email fail, so they go to the log.
     $extra = [];
-    if (($env['MAIL_URL'] ?? '') === '') {
-        $extra['MAIL_URL'] = $binaries['mailpit'] !== null ? 'smtp://localhost:1025' : 'log://';
-    }
-    if (($env['MAIL_FROM'] ?? '') === '') {
-        $extra['MAIL_FROM'] = 'noreply@peirce.test';
-    }
-    if (($env['APP_URL'] ?? '') === '') {
-        $extra['APP_URL'] = 'https://localhost:8443';
-    }
-    if (($env['APP_ENV'] ?? '') === '') {
-        $extra['APP_ENV'] = 'development';
+    if ($binaries['mailpit'] === null && ($env['MAIL_URL'] ?? '') === CLI_DEV_MAIL_URL) {
+        $extra['MAIL_URL'] = 'log://';
     }
     return ['processes' => $processes, 'env' => $extra, 'notices' => $notices];
 }
@@ -327,9 +375,7 @@ function cli_new(array $args, string $root, string $cwd): int
     }
     $steps[] = './peirce dev        # https://localhost:8443, emails on http://localhost:8025';
     if (in_array('auth', $modules, true)) {
-        $steps[] = '# the first administrator, with ./peirce dev running (see docs: Seeds):';
-        $steps[] = 'APP_ENV=development MAIL_URL=smtp://localhost:1025 MAIL_FROM=noreply@localhost APP_URL=https://localhost:8443 \\';
-        $steps[] = '  ADMIN_EMAIL=you@example.com ./peirce seed';
+        $steps[] = './peirce seed       # with ./peirce dev running, after writing your email as ADMIN_EMAIL in .env';
     }
     $steps[] = 'git init && git add -A && git commit -m "New Peirce project"';
     fwrite(STDOUT, sprintf(
@@ -441,6 +487,7 @@ function cli_new_files(string $root, string $name, array $modules): array
         'app.php' => cli_new_app($read('app.php'), $name, $modules),
         'public/robots.txt' => cli_new_robots($read('public/robots.txt'), cli_new_available_modules($root), $modules),
         '.gitignore' => cli_new_gitignore($read('.gitignore')),
+        '.env' => cli_env_development(),
         'README.md' => cli_new_readme($name),
     ];
     foreach ($generated as $file => $content) {

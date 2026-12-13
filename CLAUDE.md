@@ -46,6 +46,9 @@ so Lighthouse can be measured locally (D13). Caddy's local certificate must be t
 on first start Caddy asks for the sudo password and installs it by itself. Alternatively, with the server running,
 run `frankenphp trust` in another terminal (it uses the admin API on `localhost:2019`; do not run it with `sudo`).
 
+Local configuration is in `.env` (D39): `./peirce` reads it (not for `test`), the real environment wins, it is never
+committed. `peirce dev` writes it with the development values if it is missing.
+
 The database is named after the project (`PEIRCE_APP` in `app.php`): `peirce.sqlite` in this repository,
 `myblog.sqlite` for `peirce new myblog` (D19, D35); `DB_PATH` overrides it. `./peirce migrate` brings its schema up to date (D20).
 Schema changes are new numbered SQL files in `migrations/`, never edits to applied ones.

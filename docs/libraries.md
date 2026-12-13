@@ -36,13 +36,40 @@ Returns `$pages` (`PEIRCE_PAGES`: path => file in `views/`) after checking it: e
 
 ### `config_is_development(): bool`
 
-`true` only with `APP_ENV=development` (which `peirce dev` sets). Without `APP_ENV` the environment is production, so a
+`true` only with `APP_ENV=development` (the development `.env` sets it, D39). Without `APP_ENV` the environment is production, so a
 forgotten variable never exposes development pages; any value other than `development` or `production` throws.
 
 ```php
 if (config_is_development()) { /* the styleguide, debugging aids… */ }
 ```
 
+
+### `config_env_parse(string $text): array`
+
+The variables of an env file, name => value (D39): one `NAME=value` per line, `#` comment lines, an optional `export `
+prefix, a value optionally in single or double quotes. No interpolation, no escapes, no multi-line values, no comment
+after a value, no spaces around `=`. A malformed line or a repeated name throws, with the line number but not the value.
+Only the CLI uses it, to read `.env`.
+
+```php
+config_env_parse("APP_ENV=development\nMAIL_FROM='Blog <noreply@example.com>'\n");
+// ['APP_ENV' => 'development', 'MAIL_FROM' => 'Blog <noreply@example.com>']
+```
+
+### `config_module(string $root, string $name): array`
+
+The manifest of a module, `modules/<name>/module.php` (D38): `['requires' => [...], 'test_env' => [...]]`, both keys
+optional. A missing file or a wrong value throws. Read by the CLI and the test server, never by requests.
+
+### `config_module_order(array $modules, callable $manifest): array`
+
+`$modules` with every module they require, each after the modules it needs: the order of `PEIRCE_MODULES`.
+`$manifest` gives the manifest of a module (usually `fn($m) => config_module($root, $m)`). A cycle throws.
+
+```php
+config_module_order(['blog'], static fn(string $m): array => config_module(config_root(), $m));
+// ['auth', 'dashboard', 'blog']
+```
 ### `config_modules(array $modules): array`
 
 Returns `$modules` (the `PEIRCE_MODULES` list) after checking it: each name is lowercase letters, digits and dashes,

@@ -156,3 +156,39 @@ function config_module_order(array $modules, callable $manifest): array
     return $order;
 }
 
+/**
+ * The variables of an env file (D39): one NAME=value per line, `#` comment lines and blank lines ignored, an optional
+ * `export ` prefix, a value optionally in single or double quotes. Nothing else: no interpolation, no escapes, no
+ * multi-line values, no comments after a value. A malformed line or a repeated name throws; the message gives the line
+ * number only, never the value, which may be a secret.
+ *
+ * @return array<string, string>
+ */
+function config_env_parse(string $text): array
+{
+    $vars = [];
+    foreach (explode("\n", str_replace("\r\n", "\n", $text)) as $i => $line) {
+        $line = trim($line);
+        if ($line === '' || str_starts_with($line, '#')) {
+            continue;
+        }
+        $number = $i + 1;
+        if (preg_match('/^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$/', $line, $match) !== 1) {
+            throw new UnexpectedValueException("Env file, line $number: expected NAME=value");
+        }
+        [, $name, $value] = $match;
+        $value = trim($value);
+        if ($value !== '' && ($value[0] === '"' || $value[0] === "'")) {
+            if (strlen($value) < 2 || $value[-1] !== $value[0]) {
+                throw new UnexpectedValueException("Env file, line $number: unclosed quote");
+            }
+            $value = substr($value, 1, -1);
+        }
+        if (array_key_exists($name, $vars)) {
+            throw new UnexpectedValueException("Env file, line $number: $name is already set");
+        }
+        $vars[$name] = $value;
+    }
+    return $vars;
+}
+

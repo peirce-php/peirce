@@ -75,6 +75,7 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [ ] `peirce new` from Peirce's GitHub (a release of `VERSION`) instead of the local clone (D38)
 - [x] `peirce dev` — migrations, FrankenPHP with the development Caddyfile + Tailwind in watch mode + Mailpit (if installed) (D27)
 - [x] Migrations (D20): `lib/migrate.php`, `peirce migrate`, core `migrations/`
+- [x] Local `.env` read by the CLI, written by `new` and `dev` (D39)
 - [x] Seeds (D37): `peirce seed`, run once, `*.dev.php` development only; first administrator from `ADMIN_EMAIL` with an invite link
 - [ ] VPS hardening
 - [ ] Deploy (from the terminal and from CI/CD)

@@ -554,3 +554,24 @@ The four Lighthouse items left from D13.
   `.gitignore` without the lines of the framework repository, a short `README.md`, `peirce.lock`.
 - **Tested for real**: the framework's tests generate a project for each module in a temporary directory and run the
   project's own tests there, each module in the smallest project that has it.
+
+## D39 — A local `.env`, read by the CLI
+
+`peirce seed` in development needed `APP_ENV`, `MAIL_URL`, `MAIL_FROM`, `APP_URL` and `ADMIN_EMAIL` on the command line,
+since only `peirce dev` set development values, for its own processes. So the local configuration goes in a file:
+
+- **`.env`, `NAME=value`**, not `.ini`: the de facto standard, the shell's syntax, and the format of systemd's
+  `EnvironmentFile`, which a VPS deploy can use. `parse_ini_file()` would turn `yes`, `no`, `null`, `true` into other
+  values and gives meaning to characters like `!`, `(`, `{`. `config_env_parse()` is strict and small: comment lines,
+  optional `export ` and quotes, nothing else; a malformed line throws, without showing the value.
+- **Read by `./peirce`**, at the start of every command, and passed to the processes it starts: FrankenPHP under
+  `peirce dev` gets it, requests do not read files on their own (no parsing per request, no side effect in the
+  bootstrap). **The real environment wins**, so `APP_ENV=production ./peirce seed` still works next to a `.env`.
+- **Not for `peirce test`**: tests must give the same result on every machine and in CI; an `APP_ENV=development` in
+  `.env` would break the tests of the production default. Not for `new`, which works on another directory.
+- **One source for the development values**: `cli_env_development()`, which `peirce new` writes into the project and
+  `peirce dev` writes when `.env` is missing (this repository too). `peirce dev` no longer has defaults of its own;
+  it changes only `MAIL_URL` to `log://` when Mailpit is missing.
+- **12-factor holds**: `.env` is a local convenience, never committed (it was already in `.gitignore`); in production
+  the configuration is the server's environment. No `.env.example`: the variables are documented in
+  `docs/structure.md`, a second list would drift.

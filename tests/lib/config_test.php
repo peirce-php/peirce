@@ -150,5 +150,26 @@ return [
     'the modules of app.php are in the order their manifests require' => static function (): void {
         test_assert_same(PEIRCE_MODULES, config_module_order(PEIRCE_MODULES, static fn(string $m): array => config_module(config_root(), $m)));
     },
+
+    'config_env_parse reads NAME=value lines' => static function (): void {
+        $text = "# comment\n\nAPP_ENV=development\r\nexport MAIL_FROM=noreply@example.com \nEMPTY=\nQUOTED=\"two words # not a comment\"\nSINGLE='a=b'\nlower_case=ok\n";
+        test_assert_same([
+            'APP_ENV' => 'development',
+            'MAIL_FROM' => 'noreply@example.com',
+            'EMPTY' => '',
+            'QUOTED' => 'two words # not a comment',
+            'SINGLE' => 'a=b',
+            'lower_case' => 'ok',
+        ], config_env_parse($text));
+        test_assert_same([], config_env_parse(''));
+    },
+
+    'config_env_parse refuses malformed lines without showing their values' => static function (): void {
+        foreach (["zq9secret\n", "1X=zq9secret\n", "A B=zq9secret\n", "A = zq9secret\n", "X=\"zq9secret\n", "X='zq9secret\"\n", "X=1\nX=zq9secret\n"] as $text) {
+            $e = test_assert_throws(UnexpectedValueException::class, static fn() => config_env_parse($text), $text);
+            test_assert_true(!str_contains($e->getMessage(), 'zq9secret'), 'no value in the message: ' . $e->getMessage());
+        }
+        test_assert_contains('line 2', test_assert_throws(UnexpectedValueException::class, static fn() => config_env_parse("A=1\nbad"))->getMessage());
+    },
 ];
 

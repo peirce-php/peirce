@@ -123,24 +123,57 @@ return [
             'css' => ['/bin/tailwindcss', '-i', '/app/input.css', '-o', '/app/public/css/style.css', '--watch', '--minify'],
             'mail' => ['/bin/mailpit', '--listen', '127.0.0.1:8025', '--smtp', '127.0.0.1:1025'],
         ], $plan['processes']);
-        test_assert_same(
-            ['MAIL_URL' => 'smtp://localhost:1025', 'MAIL_FROM' => 'noreply@peirce.test', 'APP_URL' => 'https://localhost:8443', 'APP_ENV' => 'development'],
-            $plan['env'],
-        );
+        test_assert_same([], $plan['env'], 'the values come from .env');
         test_assert_same([], $plan['notices']);
     },
 
-    'without Mailpit emails go to the log' => static function (): void {
-        $plan = cli_dev_plan('/app', '/bin/frankenphp', ['tailwindcss' => '/bin/tailwindcss', 'mailpit' => null], []);
+    'without Mailpit emails meant for it go to the log' => static function (): void {
+        $plan = cli_dev_plan('/app', '/bin/frankenphp', ['tailwindcss' => '/bin/tailwindcss', 'mailpit' => null], ['MAIL_URL' => CLI_DEV_MAIL_URL]);
         test_assert_same(['php', 'css'], array_keys($plan['processes']));
-        test_assert_same('log://', $plan['env']['MAIL_URL']);
+        test_assert_same(['MAIL_URL' => 'log://'], $plan['env']);
         test_assert_contains('Mailpit not found', $plan['notices'][0]);
+        $own = cli_dev_plan('/app', '/bin/frankenphp', ['tailwindcss' => '/bin/tailwindcss', 'mailpit' => null], ['MAIL_URL' => 'smtp://localhost:2525']);
+        test_assert_same([], $own['env'], 'another mail server is kept');
     },
 
-    'dev keeps the mail and URL configuration of the environment' => static function (): void {
-        $plan = cli_dev_plan('/app', '/bin/frankenphp', ['tailwindcss' => '/bin/tailwindcss', 'mailpit' => '/bin/mailpit'],
-            ['MAIL_URL' => 'smtp://localhost:2525', 'MAIL_FROM' => 'me@example.com', 'APP_URL' => 'https://dev.example', 'APP_ENV' => 'production']);
-        test_assert_same([], $plan['env']);
+    'the development .env is valid and complete' => static function (): void {
+        test_assert_same(
+            ['APP_ENV' => 'development', 'APP_URL' => 'https://localhost:8443', 'MAIL_URL' => CLI_DEV_MAIL_URL, 'MAIL_FROM' => 'noreply@peirce.test', 'ADMIN_EMAIL' => ''],
+            config_env_parse(cli_env_development()),
+        );
+    },
+
+    'cli_env_load sets the variables of the file, except those of the real environment' => static function (): void {
+        $file = tempnam(sys_get_temp_dir(), 'peirce-test-env-');
+        file_put_contents($file, "PEIRCE_TEST_A=from-file\nPEIRCE_TEST_B=from-file\n");
+        try {
+            $run = test_php(
+                'require "bootstrap.php"; require "lib/cli.php";'
+                . ' $set = cli_env_load(' . var_export($file, true) . ');'
+                . ' echo json_encode([$set, getenv("PEIRCE_TEST_A"), getenv("PEIRCE_TEST_B"), cli_env_load("/nonexistent/.env")]);',
+                ['PEIRCE_TEST_B' => 'from-environment'],
+            );
+            test_assert_same('[["PEIRCE_TEST_A"],"from-file","from-environment",[]]', $run['stdout'], $run['stderr']);
+        } finally {
+            unlink($file);
+        }
+    },
+
+    'peirce test ignores .env, the other commands read it' => static function (): void {
+        $dir = sys_get_temp_dir() . '/peirce-test-' . bin2hex(random_bytes(6));
+        mkdir($dir);
+        file_put_contents($dir . '/.env', "PEIRCE_TEST_ENV=from-file\n");
+        try {
+            $code = 'require "bootstrap.php"; require "lib/migrate.php"; require "lib/seed.php"; require "lib/test.php"; require "lib/cli.php";'
+                . ' cli_main(["peirce", %s, ' . var_export($dir, true) . '], ' . var_export($dir, true) . ', ' . var_export($dir, true) . ');'
+                . ' echo "|" . var_export(getenv("PEIRCE_TEST_ENV"), true);';
+            $test = test_php(sprintf($code, '"test"'));
+            test_assert_true(str_ends_with($test['stdout'], '|false'), 'test: ' . $test['stdout']);
+            $help = test_php(sprintf($code, '"help"'));
+            test_assert_true(str_ends_with($help['stdout'], "|'from-file'"), 'help: ' . $help['stdout']);
+        } finally {
+            test_remove_dir($dir);
+        }
     },
 
     'cli_dev_find looks for executables in PATH' => static function (): void {
