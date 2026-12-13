@@ -493,7 +493,7 @@ The four Lighthouse items left from D13.
 - **Favicon and `robots.txt`** are application files (D35): each project has its own icon and its own crawling rules.
   The favicon is an SVG (one file, every size, no `/favicon.ico` request when a `<link rel="icon">` is present). It is
   linked with `view_asset()` but not cached as `immutable`: a browser may still ask for `/favicon.svg` without a version.
-  `robots.txt` disallows the pages behind login (`/auth/`, `/dashboard`, `/blog/dashboard`); it is not a security
+  `robots.txt` disallows the reserved areas (`/dashboard`, `/blog/dashboard`; `/auth/` too until D40); it is not a security
   measure, authorization is.
 
 ## D37 — Seeds: PHP files run once, the first administrator by invitation
@@ -575,3 +575,25 @@ since only `peirce dev` set development values, for its own processes. So the lo
 - **12-factor holds**: `.env` is a local convenience, never committed (it was already in `.gitignore`); in production
   the configuration is the server's environment. No `.env.example`: the variables are documented in
   `docs/structure.md`, a second list would drift.
+
+## D40 — Lighthouse measured on a generated project
+
+`peirce new lhdemo --with blog`, `peirce dev`, `peirce seed` (demo content), then Lighthouse 13.8 (default mobile
+profile, headless Chromium) on `/`, `/about`, `/blog`, a post, `/auth/login`, `/auth/register`, `/auth/password-reset`.
+Performance and best practices were 100 everywhere; three problems, fixed:
+
+- **Links in running text** relied on colour alone (WCAG 1.4.1, `link-in-text-block`): `peirce.css` set the underline's
+  colour and offset but not the underline, which Tailwind's preflight removes. Links inside `p`, `li`, `dd`, `td`,
+  `blockquote`, `figcaption`, `small` are now underlined; navigation, headings and buttons keep their own look.
+- **Headings of a post skipped a level** (`heading-order`): `##` became `<h3>` right after the page's `<h1>`.
+  Headings are now relative (amends D33): the highest one used in the post becomes `<h2>` and the others follow it.
+  Writing `#` gives what it gave before. A level the author skips stays skipped.
+- **`robots.txt` blocked `/auth/`** (`is-crawlable`, SEO 63): login and registration are public pages, and blocking
+  them gains nothing, since `robots.txt` is not protection. Only the reserved areas are disallowed now (amends D36).
+
+After the fixes every page scores 100 in the four categories. Two effects of the measuring environment are not page
+problems: intermittent `NO_NAVSTART` trace errors, and an intermittent layout shift of the whole `<body>` on some runs
+while every frame of the filmstrip is identical (no web fonts, no images, CSS render-blocking by design). They come from
+Lighthouse driving a headless Chromium-based browser (Vivaldi here); a rerun gives 100. The insights that do not score
+are accepted: the stylesheet is render-blocking (inlining it would need `style-src 'unsafe-inline'`, against the CSP of
+D9), and the hot reload files and the favicon have no long cache (development only, and D36).

@@ -200,7 +200,8 @@ function blog_post_delete(int $id, ?PDO $pdo = null): void
 
 /**
  * HTML of a post body written in the reduced Markdown (D33). Everything is escaped first; then:
- * headings (# … ######, shifted one level down: the page title is the h1), paragraphs, "- " or "* " lists,
+ * headings (# … ######, relative: the highest one used becomes h2, since the page title is the h1, and the others
+ * follow it, so levels are never skipped after the title), paragraphs, "- " or "* " lists,
  * "1. " lists, "> " quotes, ``` code blocks, and inside text **bold**, *italic*, `code`, [links](url).
  * Raw HTML is never passed through; links only to http(s), mailto, local paths and anchors.
  */
@@ -209,6 +210,7 @@ function blog_markdown(string $text): string
     $lines = explode("\n", str_replace(["\r\n", "\r"], "\n", $text));
     $count = count($lines);
     $blocks = [];
+    $headings = []; // index in $blocks => [level written, inner HTML]: their tags wait for the highest level used
     $i = 0;
     while ($i < $count) {
         $line = $lines[$i];
@@ -222,8 +224,8 @@ function blog_markdown(string $text): string
             $i++; // the closing fence (or the end of the text)
             $blocks[] = '<pre><code>' . e(implode("\n", $code)) . '</code></pre>';
         } elseif (preg_match('/^(#{1,6})\s+(.+?)\s*#*\s*$/', $line, $m) === 1) {
-            $level = min(strlen($m[1]) + 1, 6);
-            $blocks[] = "<h$level>" . blog_markdown_inline($m[2]) . "</h$level>";
+            $headings[count($blocks)] = [strlen($m[1]), blog_markdown_inline($m[2])];
+            $blocks[] = '';
             $i++;
         } elseif (str_starts_with($line, '>')) {
             $quote = [];
@@ -247,6 +249,11 @@ function blog_markdown(string $text): string
             }
             $blocks[] = '<p>' . blog_markdown_inline(implode("\n", $paragraph)) . '</p>';
         }
+    }
+    $shift = $headings === [] ? 0 : 2 - min(array_column($headings, 0));
+    foreach ($headings as $index => [$written, $html]) {
+        $level = min($written + $shift, 6);
+        $blocks[$index] = "<h$level>$html</h$level>";
     }
     return implode("\n", $blocks);
 }

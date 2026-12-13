@@ -1,3 +1,5 @@
+![Peirce PHP](assets/logo.png)
+
 # Peirce
 
 A minimal, opinionated PHP framework: no Composer, no classes, just functions and modern PHP 8.6.

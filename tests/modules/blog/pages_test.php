@@ -108,7 +108,7 @@ return [
         test_assert_same(200, $response['status']);
         test_assert_contains('<title>' . e(view_title('Post hello')) . '</title>', $response['body']);
         test_assert_contains('<meta name="description" content="About hello">', $response['body']);
-        test_assert_contains('<h3>Part</h3>', $response['body']);
+        test_assert_contains('<h2>Part</h2>', $response['body']);
         test_assert_contains('<p><strong>bold</strong> &lt;script&gt;x&lt;/script&gt;</p>', $response['body']);
     },
 

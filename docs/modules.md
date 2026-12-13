@@ -455,7 +455,7 @@ passed through.
 
 | Write | Get |
 |-------|-----|
-| `# Heading` … `###### Heading` | `<h2>` … `<h6>` (one level down: the post title is the `<h1>`) |
+| `# Heading` … `###### Heading` | `<h2>` … `<h6>`, relative: the highest heading used becomes `<h2>` (the post title is the `<h1>`) and the others follow it, so `## A` / `### B` give `<h2>` / `<h3>` |
 | a blank line | a new paragraph |
 | `- item` or `* item` | a bulleted list |
 | `1. item` or `1) item` | a numbered list |

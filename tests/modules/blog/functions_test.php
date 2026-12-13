@@ -47,7 +47,11 @@ return [
 
     'markdown: blocks' => static function (): void {
         test_assert_same('<h2>Title</h2>', blog_markdown('# Title'));
-        test_assert_same('<h4>Deep</h4>', blog_markdown('### Deep ###'));
+        test_assert_same('<h2>Deep</h2>', blog_markdown('### Deep ###'), 'the highest heading used becomes h2');
+        test_assert_same("<h2>A</h2>\n<h3>B</h3>\n<h2>C</h2>", blog_markdown("## A\n### B\n## C"), 'the others follow it');
+        test_assert_same("<h2>A</h2>\n<h4>B</h4>", blog_markdown("# A\n### B"), 'a level skipped by the author stays skipped');
+        test_assert_same("<h2>A</h2>\n<h6>F</h6>", blog_markdown("# A\n###### F"), 'h6 at most');
+        test_assert_same("<pre><code># not a heading</code></pre>\n<h2>B</h2>", blog_markdown("```\n# not a heading\n```\n### B"), 'code is not counted');
         test_assert_same("<p>One\ntwo</p>\n<p>Three</p>", blog_markdown("One\ntwo\n\nThree"));
         test_assert_same('<ul><li>a</li><li>b</li></ul>', blog_markdown("- a\n* b"));
         test_assert_same('<ol><li>a</li><li>b</li></ol>', blog_markdown("1. a\n2) b"));

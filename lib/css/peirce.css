@@ -245,6 +245,12 @@
         transition: color var(--transition), text-decoration-color var(--transition);
     }
 
+    /* Links in running text are underlined: colour alone does not tell them apart (WCAG 1.4.1, Lighthouse
+       link-in-text-block). Navigation, headings and buttons keep their own look. */
+    :where(p a, li a, dd a, td a, blockquote a, figcaption a, small a) {
+        text-decoration-line: underline;
+    }
+
     :where(a:hover) {
         color: var(--primary-hover);
         text-decoration-color: currentColor;

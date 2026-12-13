@@ -79,7 +79,7 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] Seeds (D37): `peirce seed`, run once, `*.dev.php` development only; first administrator from `ADMIN_EMAIL` with an invite link
 - [ ] VPS hardening
 - [ ] Deploy (from the terminal and from CI/CD)
-- [ ] Lighthouse 100/100 check
+- [x] Lighthouse 100/100 measured on a generated project (D40); repeat before every release
 - [ ] ASVS 5.0 L2 checklist
 - [ ] `peirce test` in CI (GitHub Actions) at the first public push
 
@@ -88,7 +88,7 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] Set up `docs/` for GitHub Pages with Jekyll (`_config.yml`, `index.md`)
 - [ ] Philosophy and principles
 - [x] Project structure and the front controller / modules / pages contract
-- [ ] Reference of the `lib/` functions (written together with each library; done: config, log, errors, http, db, sess, security, validate, flash, ratelimit, view, mail, migrate, test)
+- [ ] Reference of the `lib/` functions (written together with each library; done: config, log, errors, http, db, sess, security, validate, flash, ratelimit, view, mail, migrate, seed, test)
 - [x] auth, dashboard, blog modules (`docs/modules.md`)
 - [ ] Project CLI (written together with each command; done: `new`, `test`, `migrate`, `seed`, `dev`, `help`)
 - [ ] Enable GitHub Pages (branch `main`, directory `/docs`) at the first public push
