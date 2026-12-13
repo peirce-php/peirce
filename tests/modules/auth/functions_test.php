@@ -360,4 +360,40 @@ return [
         db_run('UPDATE users SET disabled_at = 1 WHERE id = ?', [$id], $pdo);
         test_assert_same(null, auth_user($state, $pdo), 'disabled since the login');
     },
+
+    'auth_invite gives an existing account the role, without an email' => static function () use ($db, $user, $now): void {
+        $pdo = $db();
+        $id = $user($pdo, 'ada@example.com', AUTH_DUMMY_HASH);
+        auth_invite('ADA@example.com', 'admin', $now, $pdo); // no MAIL_URL here: an email would throw
+        test_assert_same('admin', db_value('SELECT role FROM users WHERE id = ?', [$id], $pdo));
+        test_assert_same(AUTH_DUMMY_HASH, db_value('SELECT password_hash FROM users WHERE id = ?', [$id], $pdo), 'password kept');
+        test_assert_same(0, (int) db_value('SELECT count(*) FROM auth_tokens', [], $pdo), 'no link');
+    },
+
+    'auth_invite refuses a bad email, an unknown role and a disabled account' => static function () use ($db, $user, $now): void {
+        $pdo = $db();
+        $user($pdo, 'off@example.com', AUTH_DUMMY_HASH, 1);
+        foreach (['', 'not-an-email'] as $email) {
+            test_assert_throws(InvalidArgumentException::class, static fn() => auth_invite($email, 'admin', $now, $pdo), $email);
+        }
+        test_assert_throws(InvalidArgumentException::class, static fn() => auth_invite('ada@example.com', 'root', $now, $pdo));
+        test_assert_throws(RuntimeException::class, static fn() => auth_invite('off@example.com', 'admin', $now, $pdo));
+        test_assert_same(1, (int) db_value('SELECT count(*) FROM users', [], $pdo), 'nothing created');
+    },
+
+    'auth_invite creates the account with an unusable password and emails an invite link' => static function (): void {
+        $run = test_php(
+            'require "bootstrap.php"; require "lib/migrate.php"; $pdo = db_connect(":memory:");'
+            . ' migrate_run($pdo, migrate_files(migrate_sources(config_root(), PEIRCE_MODULES)));'
+            . ' auth_invite("grace@example.com", "admin", time(), $pdo);'
+            . ' $u = auth_user_by_email("grace@example.com", $pdo);'
+            . ' echo json_encode([$u["role"], password_get_info($u["password_hash"])["algoName"],'
+            . ' (int) db_value("SELECT count(*) FROM auth_tokens WHERE email = ?", ["grace@example.com"], $pdo)]);',
+            ['MAIL_URL' => 'log://', 'MAIL_FROM' => 'noreply@peirce.test', 'APP_URL' => 'https://example.test'],
+        );
+        test_assert_same('["admin","argon2id",1]', $run['stdout'], $run['stderr']);
+        test_assert_contains('Choose your password', $run['stderr']);
+        test_assert_contains('has been created for this email address', $run['stderr']);
+        test_assert_contains('nobody can log in until a password is chosen', $run['stderr']);
+    },
 ];

@@ -471,7 +471,7 @@ The split of every file:
 | `public/index.php`, `public/js/htmx.min.js` | `modules/<chosen>/` and `tests/modules/<chosen>/` |
 | core `migrations/` | `views/home.php`, `about.php`, `_layout.php`, `403.php`, `404.php`, `429.php`, `500.php`, `_email.php` |
 | `views/_head.php`, `views/styleguide.php`, `views/hello.php` | `input.css`, `public/favicon.svg`, `public/robots.txt`, `Caddyfile.dev` (later the production `Caddyfile`) |
-| `dev/hot-reload/` | `.gitignore`, a short `README.md`, `tests/fixtures/pwned/` (with auth) |
+| `dev/hot-reload/` | `seeds/`, `.gitignore`, a short `README.md`, `tests/fixtures/pwned/` (with auth) |
 
 Not copied by `peirce new`: `docs/`, `DECISIONS.md`, `PRD.md`, `TODO.md`, `CLAUDE.md`, the framework's own tests and
 fixtures. A generated project will record the framework version and the checksum of every framework file
@@ -495,3 +495,26 @@ The four Lighthouse items left from D13.
   linked with `view_asset()` but not cached as `immutable`: a browser may still ask for `/favicon.svg` without a version.
   `robots.txt` disallows the pages behind login (`/auth/`, `/dashboard`, `/blog/dashboard`); it is not a security
   measure, authorization is.
+
+## D37 — Seeds: PHP files run once, the first administrator by invitation
+
+- **PHP, not SQL**: unlike a schema change (D20), data often needs code: a password hash, an environment variable,
+  a module's functions. A seed file returns `static function (PDO $pdo): void`, like a test file returns its cases,
+  so including it runs nothing by itself.
+- **Run once, recorded** in `schema_seeds`, each in a transaction with its row. The alternative, seeds run every time
+  and written to be idempotent (Rails), leaves every author to guard against duplicates; with a record, a seed is
+  plain inserts and `peirce seed` is safe at every deploy. No checksum: a seed that already ran has done its work,
+  and new data is a new seed. A seed that throws is rolled back and not recorded, so it is tried again.
+- **Same sources and order as the migrations**: the application's `seeds/`, then `modules/<name>/seeds/` in the order
+  of `PEIRCE_MODULES`. `peirce seed` refuses to run with pending migrations: seeds are written for the latest schema.
+- **Development seeds**: `NNNN_description.dev.php` runs only with `APP_ENV=development`, for demo content.
+  It is not recorded in production, so the same database moved to development would still get it.
+- **The first administrator** is the seed `auth/0001_admin.php`, which runs in production too: `ADMIN_EMAIL` gets the
+  `admin` role through `auth_invite()`, which creates the account with an unusable password (the Argon2id hash of a
+  random token) and emails a link to choose one, the same single-use link of D28 with its own text ("invite").
+  So no password is ever written in a file, an environment variable or the shell history, and the account belongs to
+  whoever reads that mailbox, as with the registration. Without `ADMIN_EMAIL` the seed throws: a project with the
+  auth module needs an administrator. An existing account only gets the role, without an email.
+  The deploy (later `peirce deploy`) runs `peirce migrate` and then `peirce seed`.
+- **`peirce dev` does not seed**: it would need `ADMIN_EMAIL` before the environment can start. Seeding is one
+  explicit command.

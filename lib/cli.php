@@ -20,6 +20,7 @@ function cli_main(array $argv, string $root): int
     return match ($command) {
         'test' => cli_test($args, $root),
         'migrate' => cli_migrate($root),
+        'seed' => cli_seed($root),
         'dev' => cli_dev($root),
         'help', '--help', '-h' => cli_help(),
         default => cli_unknown($command),
@@ -34,6 +35,7 @@ function cli_help(): int
         Commands:
           dev            development environment: FrankenPHP, Tailwind in watch mode and Mailpit
           migrate        apply the pending database migrations (database: DB_PATH)
+          seed           run the seeds not run yet (*.dev.php ones only with APP_ENV=development)
           test [path…]   run the tests (default: tests/); accepts directories and files
           help           show this help
 
@@ -70,6 +72,24 @@ function cli_migrate(string $root): int
     fwrite(STDOUT, $applied === []
         ? 'Nothing to migrate.' . PHP_EOL
         : implode('', array_map(static fn(string $id): string => "Applied $id" . PHP_EOL, $applied)));
+    return 0;
+}
+
+/**
+ * `peirce seed`: runs the seeds not run yet (D37), after checking that no migration is pending:
+ * seeds are written for the latest schema.
+ */
+function cli_seed(string $root): int
+{
+    $pdo = db_connection();
+    if (migrate_pending($pdo, migrate_files(migrate_sources($root, PEIRCE_MODULES))) !== []) {
+        fwrite(STDERR, 'Pending migrations: run `peirce migrate` first.' . PHP_EOL);
+        return 1;
+    }
+    $done = seed_run($pdo, seed_files(seed_sources($root, PEIRCE_MODULES), config_is_development()));
+    fwrite(STDOUT, $done === []
+        ? 'Nothing to seed.' . PHP_EOL
+        : implode('', array_map(static fn(string $id): string => "Seeded $id" . PHP_EOL, $done)));
     return 0;
 }
 

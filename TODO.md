@@ -74,7 +74,7 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
       copying the chosen modules with their dependencies (D18) and writing only the `PEIRCE_MODULES` line (D29)
 - [x] `peirce dev` — migrations, FrankenPHP with the development Caddyfile + Tailwind in watch mode + Mailpit (if installed) (D27)
 - [x] Migrations (D20): `lib/migrate.php`, `peirce migrate`, core `migrations/`
-- [ ] Seeds (including the first administrator: registration creates basic users, D28)
+- [x] Seeds (D37): `peirce seed`, run once, `*.dev.php` development only; first administrator from `ADMIN_EMAIL` with an invite link
 - [ ] VPS hardening
 - [ ] Deploy (from the terminal and from CI/CD)
 - [ ] Lighthouse 100/100 check

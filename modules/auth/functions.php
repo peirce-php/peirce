@@ -46,6 +46,13 @@ const AUTH_POLICY = [
 /** Seconds a link to set a password stays valid (registration and password reset, D28). */
 const AUTH_TOKEN_LIFETIME = 3600;
 
+/** Subjects of the emails with a link to choose a password, by kind: reset, create (registration), invite (D37). */
+const AUTH_LINK_SUBJECTS = [
+    'reset' => 'Set a new password',
+    'create' => 'Finish creating your account',
+    'invite' => 'Choose your password',
+];
+
 /**
  * Where breached passwords are looked up (Pwned Passwords, k-anonymity: only the first 5 characters of the
  * password's SHA-1 leave the server). AUTH_PWNED_URL can replace it, with the same {prefix} placeholder:
@@ -337,18 +344,57 @@ function auth_send_link(string $email, int $now, ?PDO $pdo = null): void
     if ($user !== null && $user['disabled_at'] !== null) {
         return;
     }
+    auth_mail_link($user['email'] ?? $email, $user !== null ? 'reset' : 'create', $now, $pdo);
+}
+
+/**
+ * Emails $email a new link to choose a password. $kind (a key of AUTH_LINK_SUBJECTS) picks the subject and the text.
+ */
+function auth_mail_link(string $email, string $kind, int $now, ?PDO $pdo = null): void
+{
+    $subject = AUTH_LINK_SUBJECTS[$kind] ?? throw new InvalidArgumentException("Unknown kind of link: $kind");
     $vars = [
-        'existing' => $user !== null,
-        'url' => auth_link_url(auth_token_create($user['email'] ?? $email, $now, $pdo)),
+        'kind' => $kind,
+        'url' => auth_link_url(auth_token_create($email, $now, $pdo)),
         'minutes' => intdiv(AUTH_TOKEN_LIFETIME, 60),
     ];
     $views = __DIR__ . '/views/emails/';
     mail_send(
-        $user['email'] ?? $email,
-        $user !== null ? 'Set a new password' : 'Finish creating your account',
+        $email,
+        $subject,
         view_render($views . 'set-password.txt.php', $vars),
         view_render($views . 'set-password.html.php', $vars),
     );
+}
+
+/**
+ * Gives $email the role $role (D37): the first administrator from the seeds, or users an application creates.
+ * A new account gets an unusable password and an email with a link to choose one ("invite"), so no password is ever
+ * written in a file, a variable or a command line. An existing account only changes role: it has a password already.
+ * Throws for an invalid email, a role not in AUTH_POLICY or a disabled account.
+ */
+function auth_invite(string $email, string $role, int $now, ?PDO $pdo = null): void
+{
+    if ($email === '' || validate_email($email) !== null) {
+        throw new InvalidArgumentException("Not a valid email address: $email");
+    }
+    if (!array_key_exists($role, AUTH_POLICY)) {
+        throw new InvalidArgumentException("Unknown role (not in AUTH_POLICY): $role");
+    }
+    $user = auth_user_by_email($email, $pdo);
+    if ($user !== null && $user['disabled_at'] !== null) {
+        throw new RuntimeException("The account is disabled: $email");
+    }
+    if ($user !== null) {
+        db_run('UPDATE users SET role = ?, updated_at = ? WHERE id = ?', [$role, $now, $user['id']], $pdo);
+        return;
+    }
+    db_run(
+        'INSERT INTO users (email, password_hash, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+        [$email, auth_password_hash(sess_new_token()), $role, $now, $now], // a password nobody knows
+        $pdo,
+    );
+    auth_mail_link($email, 'invite', $now, $pdo);
 }
 
 /**

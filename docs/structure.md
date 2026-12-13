@@ -11,6 +11,7 @@ views/             core pages; _layout.php is the layout, _head.php the start of
                    403.php, 404.php, 429.php and 500.php the error pages
 peirce             project CLI
 migrations/        core database migrations (numbered SQL files)
+seeds/             the application's seeds (see seeds.md)
 tests/             tests, mirroring the structure of the code
 docs/              this documentation
 Caddyfile.dev      development configuration, same as production except for the address
@@ -43,7 +44,7 @@ overwrites them.
 |-----------|-------------|
 | `lib/` (with `lib/css/peirce.css`), `peirce`, `bootstrap.php` | `app.php` |
 | `public/index.php`, `public/js/htmx.min.js` | `modules/` (as starter kits are: copied, then the project's) |
-| core `migrations/` | `views/home.php`, `about.php`, `_layout.php`, the error pages, `_email.php` |
+| core `migrations/` | `views/home.php`, `about.php`, `_layout.php`, the error pages, `_email.php`, `seeds/` |
 | `views/_head.php`, `views/styleguide.php`, `views/hello.php` | `input.css`, `public/favicon.svg`, `public/robots.txt` |
 | `dev/hot-reload/` | `Caddyfile.dev` |
 
@@ -125,6 +126,7 @@ All configuration comes from environment variables (see [`config_get()`](librari
 | `DB_PATH` | `<PEIRCE_APP>.sqlite` in the project root | SQLite file (see `db_path()`) |
 | `SESSION_IDLE_TIMEOUT` | `7200` | seconds without requests after which a session expires |
 | `SESSION_LIFETIME` | `43200` | seconds after which a session expires however active |
+| `ADMIN_EMAIL` | (required by `peirce seed` with the auth module) | the first administrator: gets the `admin` role and a link to choose the password (see [Seeds](seeds.md)) |
 | `BLOG_COMMENTS` | `off` | blog module: `off`, `users` (registered users only) or `everyone` (see [Modules](modules.md#blog)) |
 | `AUTH_PWNED_URL` | `https://api.pwnedpasswords.com/range/{prefix}` | auth module: where breached passwords are looked up (see [Modules](modules.md#auth)) |
 | `PEIRCE_ADDRESS` | `https://localhost:8443` | address in `Caddyfile.dev`; only `peirce test` changes it |

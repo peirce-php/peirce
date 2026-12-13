@@ -53,6 +53,22 @@ Nothing to migrate.
 It stops with an error if a migration that was already applied has been changed or deleted.
 See [Migrations](migrations.md).
 
+### `peirce seed`
+
+Runs the seeds not run yet and lists them; development seeds (`*.dev.php`) only with `APP_ENV=development`.
+It refuses to run while a migration is pending (exit code `1`). Run it after `peirce migrate`, at every deploy too:
+seeds that already ran are skipped.
+
+```sh
+$ ADMIN_EMAIL=me@example.com ./peirce seed
+Seeded auth/0001_admin.php
+Seeded blog/0001_demo.dev.php
+$ ./peirce seed
+Nothing to seed.
+```
+
+`peirce dev` does not run the seeds. See [Seeds](seeds.md).
+
 ### `peirce test [path…]`
 
 Runs the tests. With no arguments it runs every `*_test.php` file under `tests/`.

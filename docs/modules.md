@@ -8,6 +8,7 @@ modules/<name>/
   index.php       pages: receives every request under /<name> (required)
   views/          the module's views
   migrations/     the module's migrations, NNNN_description.sql (D20)
+  seeds/          the module's seeds, NNNN_description.php or .dev.php (D37, see seeds.md)
 ```
 
 The project's modules are listed in `app.php`, in dependency order (D24, D35):
@@ -19,7 +20,7 @@ const PEIRCE_MODULES = ['auth', 'dashboard', 'blog'];
 This is the only list of modules (D24, D29):
 
 - the bootstrap requires the `functions.php` of each module in this order;
-- `peirce migrate` applies the core migrations first, then those of each module in the same order;
+- `peirce migrate` applies the core migrations first, then those of each module in the same order; `peirce seed` too;
 - the front controller sends every request whose first segment is a module's name to `modules/<name>/index.php`,
   which does its own internal switch: `/blog` and `/blog/dashboard` both go to the blog module.
 
@@ -119,6 +120,7 @@ Any other scheme is refused, so the prefix never travels in clear text.
 | `APP_URL` | required: the links in the emails are built from it, never from the `Host` header |
 | `MAIL_URL`, `MAIL_FROM` | required: registration and password reset send emails (see [mail](libraries.md#mail)) |
 | `AUTH_PWNED_URL` | optional, see above |
+| `ADMIN_EMAIL` | read only by the seed `auth/0001_admin.php`: the first administrator (see [Seeds](seeds.md)) |
 
 ### Database
 
@@ -127,7 +129,8 @@ users (id, email UNIQUE COLLATE NOCASE, password_hash, role, disabled_at, create
 auth_tokens (id, email, expires_at)   -- id is the SHA-256 of the token sent by email
 ```
 
-Times are Unix timestamps. To disable an account set `disabled_at`; to give a role set `role`.
+Times are Unix timestamps. To disable an account set `disabled_at`; to give a role set `role`, or call `auth_invite()`.
+The first administrator comes from the seed `auth/0001_admin.php` (see [Seeds](seeds.md)).
 
 ### Policy
 
@@ -260,7 +263,22 @@ user is deleted. Call it only with an email from `auth_token_email()` and a pass
 ### `auth_send_link(string $email, int $now, ?PDO $pdo = null): void`
 
 Emails a link to choose a password: "Set a new password" if the account exists, "Finish creating your account"
-otherwise; nothing to a disabled account. The emails are `views/emails/set-password.txt.php` and `.html.php`.
+otherwise; nothing to a disabled account.
+
+### `auth_mail_link(string $email, string $kind, int $now, ?PDO $pdo = null): void`
+
+Emails `$email` a new link to choose a password. `$kind` is a key of `AUTH_LINK_SUBJECTS` (`reset`, `create`,
+`invite`) and picks the subject and the text of `views/emails/set-password.txt.php` and `.html.php`.
+
+### `auth_invite(string $email, string $role, int $now, ?PDO $pdo = null): void`
+
+Gives `$email` the role `$role`. A new account gets an unusable password and an email "Choose your password" with a
+link; an existing account only changes role. Throws for an invalid email, a role that is not a key of `AUTH_POLICY`
+or a disabled account. The seed of the first administrator uses it, and so can an application that creates users:
+
+```php
+auth_invite('editor@example.com', 'editor', time());   // 'editor' must be in AUTH_POLICY
+```
 
 ### `auth_link_url(string $token): string`
 
@@ -372,6 +390,7 @@ modules/blog/
   views/list.php, post.php            public pages; _comments.php is the comments section of a post
   views/dashboard-*.php               the blog's section of the dashboard
   migrations/0001_posts_comments.sql  posts and comments
+  seeds/0001_demo.dev.php             demo content, development only
 ```
 
 ### Pages
