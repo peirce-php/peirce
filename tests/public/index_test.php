@@ -114,12 +114,12 @@ return [
     },
 
     'every request ends up in the stream log' => static function (): void {
-        test_http('GET', '/log-check?token=secret');
+        test_http('GET', '/log-check?token=q7-not-for-the-log');
         $entries = array_filter(test_http_log_entries(), static fn(array $e): bool => ($e['path'] ?? '') === '/log-check');
         test_assert_same(1, count($entries), 'one line for the request');
         $entry = array_first($entries);
         test_assert_same(['info', 'Request completed', 404, 'GET'], [$entry['level'], $entry['msg'], $entry['status'], $entry['method']]);
-        test_assert_true(!str_contains(test_http_log(), 'secret'), 'the query string does not end up in the log');
+        test_assert_true(!str_contains(test_http_log(), 'q7-not-for-the-log'), 'the query string does not end up in the log');
     },
     'a page without forms creates no session' => static function (): void {
         $response = test_http('GET', '/');

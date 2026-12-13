@@ -89,6 +89,7 @@ All configuration comes from environment variables (see [`config_get()`](librari
 | `DB_PATH` | `database.sqlite` in the project root | SQLite file |
 | `SESSION_IDLE_TIMEOUT` | `7200` | seconds without requests after which a session expires |
 | `SESSION_LIFETIME` | `43200` | seconds after which a session expires however active |
+| `BLOG_COMMENTS` | `off` | blog module: `off`, `users` (registered users only) or `everyone` (see [Modules](modules.md#blog)) |
 | `AUTH_PWNED_URL` | `https://api.pwnedpasswords.com/range/{prefix}` | auth module: where breached passwords are looked up (see [Modules](modules.md#auth)) |
 | `PEIRCE_ADDRESS` | `https://localhost:8443` | address in `Caddyfile.dev`; only `peirce test` changes it |
 | `PEIRCE_ADMIN` | `localhost:2019` | Caddy's admin API; `peirce test` turns it `off` |

@@ -271,6 +271,8 @@ function test_http_server(): array
         'MAIL_URL' => 'log://',
         'MAIL_FROM' => 'noreply@peirce.test',
         'AUTH_PWNED_URL' => 'file://' . $root . '/tests/fixtures/pwned/{prefix}.txt',
+        // The widest comment mode, so every path of the blog can be tested; the others are tested with test_php().
+        'BLOG_COMMENTS' => 'everyone',
         'XDG_CONFIG_HOME' => $dir,
         'XDG_DATA_HOME' => $dir,
     ];

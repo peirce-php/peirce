@@ -52,7 +52,10 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] auth: `auth_nav()` partial with the account links, to add to a layout's `<nav>` (the dashboard will always show it)
 - [x] dashboard (D30): layout with sidebar, `/dashboard`, sections from `PEIRCE_MODULES` (`/<module>/dashboard`)
 - [x] dashboard: sections by permission (`<module>.dashboard`, `AUTH_POLICY` with admin => everything), `/dashboard/profile` for every user (D32)
-- [ ] blog — post management inside the dashboard, public reading
+- [x] blog (D33) — posts in the dashboard (reduced Markdown, drafts, preview), public reading, optional comments
+      (`BLOG_COMMENTS`) with moderation and anti-spam
+- [ ] blog: Atom feed and `sitemap.xml`
+- [ ] blog: image uploads, tags and categories (after v0.1.0)
 
 ## Quality
 
@@ -81,6 +84,6 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [ ] Philosophy and principles
 - [x] Project structure and the front controller / modules / pages contract
 - [ ] Reference of the `lib/` functions (written together with each library; done: config, log, errors, http, db, sess, security, validate, flash, ratelimit, view, mail, migrate, test)
-- [ ] auth, dashboard, blog modules (`docs/modules.md`; done: module structure, auth)
+- [x] auth, dashboard, blog modules (`docs/modules.md`)
 - [ ] Project CLI (written together with each command; done: `test`, `migrate`, `dev`, `help`)
 - [ ] Enable GitHub Pages (branch `main`, directory `/docs`) at the first public push

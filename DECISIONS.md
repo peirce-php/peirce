@@ -401,3 +401,26 @@ the code runs: `APP_ENV`, `development` or `production`.
 - **Fresh user on every request**: `dashboard_require()` reads the user from the database (`auth_user()`), so an account
   disabled or a role changed since the login takes effect at the next request, as D23 promised.
 
+## D33 — Blog: reduced Markdown, optional moderated comments, anti-spam without CAPTCHA
+
+- **Posts** are written in the dashboard by whoever has `blog.dashboard`; basic users never write posts, so posts have
+  no author column. A post has a unique slug (from the title, `intl` transliteration, `dashboard` reserved because
+  `/blog/dashboard` is the module's management), a summary that is also the meta description, a status (`draft`,
+  `published`) and `published_at`, set once. Public URLs: `/blog` (paginated) and `/blog/<slug>`.
+- **Markdown, reduced and our own**: no library (D1), about a hundred lines of pure functions. Everything is escaped
+  before any rule runs, raw HTML is never passed through, links only to http(s), mailto, local paths and anchors.
+  So a post cannot carry XSS, even before the CSP. Headings go one level down (the title is the `<h1>`).
+- **Comments** are optional: `BLOG_COMMENTS=off|users|everyone`, default `off`; one variable answers both "are there
+  comments" and "who may write them". Registered users publish at once; anonymous comments, and any comment with more
+  than two links, wait for moderation. Comments are plain text with links not clickable: nothing for spammers to gain.
+  Flat, not threaded. A user may delete their own comments, not edit them.
+- **Personal data**: a comment stores only the name given with it and, for a registered user, the user id. No email,
+  no IP (the IP only reaches the rate limit table, hashed, D25). A deleted account's comments stay, signed "Deleted user"
+  (a trigger on `users`).
+- **Anti-spam without CAPTCHA** (a CAPTCHA would be JavaScript or a third-party service): a honeypot field, a minimum
+  time between showing the form and sending it (kept in the session), rate limits per IP and per account, and
+  moderation. A bot gets the same answer as a moderated comment, so it learns nothing.
+- **htmx as progressive enhancement**: the comment form works without JavaScript (Post/Redirect/Get); with htmx it swaps
+  only the comments section, with `hx-select`, so the server renders one page for both.
+- **Left for later**: image uploads, tags and categories, Atom feed and `sitemap.xml`.
+

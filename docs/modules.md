@@ -13,7 +13,7 @@ modules/<name>/
 The project's modules are listed in `bootstrap.php`, in dependency order (D24):
 
 ```php
-const PEIRCE_MODULES = ['auth', 'dashboard'];
+const PEIRCE_MODULES = ['auth', 'dashboard', 'blog'];
 ```
 
 This is the only list of modules (D24, D29):
@@ -358,4 +358,103 @@ dashboard_links(['auth', 'dashboard', 'blog'], '/dashboard', AUTH_POLICY, 'user'
 The logged-in user (`id`, `email`, `role`, from `auth_user()`). An anonymous visitor, or an account disabled or deleted
 since the login, is redirected to `/auth/login?next=<route>`, so the login brings them back. With `$permission`, a role
 that `AUTH_POLICY` does not give it gets 403 (`auth_deny()`). Put it at the top of every page of the reserved area.
+
+## blog
+
+Posts written in the dashboard and read in public, with optional comments (D33). It depends on auth and dashboard.
+Posts have no author: they are written by whoever has the permission `blog.dashboard` (with the default policy, the
+administrator), never by basic users.
+
+```
+modules/blog/
+  functions.php                       blog_* functions
+  index.php                           routes /blog/…
+  views/list.php, post.php            public pages; _comments.php is the comments section of a post
+  views/dashboard-*.php               the blog's section of the dashboard
+  migrations/0001_posts_comments.sql  posts and comments
+```
+
+### Pages
+
+| Path | Who | What it does |
+|------|-----|--------------|
+| `/blog` | everyone | published posts, newest first, `BLOG_PER_PAGE` (10) per page: `?page=2`; past the last page, 404 |
+| `/blog/<slug>` | everyone | a published post (drafts are 404) and its comments; POST sends a comment or deletes one |
+| `/blog/dashboard` | `blog.dashboard` | every post, drafts included, with its comments |
+| `/blog/dashboard/new`, `/blog/dashboard/posts/<id>` | `blog.dashboard` | write a post: save, preview (renders the Markdown, saves nothing), delete |
+| `/blog/dashboard/comments` | `blog.dashboard` | moderation: pending comments first, then the latest published ones; approve, delete |
+
+A post has a title, an address (`slug`: lowercase letters, digits and single dashes, made from the title when left
+empty, `dashboard` reserved), a summary (shown in the list and used as the page's meta description), the text and a
+status, `draft` or `published`. `published_at` is set the first time the post is published and then kept.
+
+### Comments
+
+`BLOG_COMMENTS` decides who may comment: `off` (the default: no comments section), `users` (registered users; anonymous
+readers get a link to log in) or `everyone`. Any other value throws.
+
+- A registered user's comment is published at once; an anonymous one waits for moderation; so does any comment with
+  more than `BLOG_COMMENT_MAX_LINKS` (2) links.
+- Comments are plain text (at most 2000 characters): escaped, paragraphs and line breaks kept, links not clickable.
+- Everyone gives a name with the comment. No email and no IP address is stored with it. A registered user may delete
+  their own comments; whoever has `blog.dashboard` may delete any. A deleted account's comments stay, signed "Deleted user".
+- Without JavaScript the form posts and redirects back (Post/Redirect/Get). With htmx it posts in the background and swaps
+  only the comments section (`hx-select="#comments"`), validation errors included (htmx 4 swaps 4xx responses too).
+
+Anti-spam, all on the server, no CAPTCHA:
+
+- a honeypot field (`website`), hidden from people and screen readers, that bots fill in;
+- a minimum time: the session remembers when the form was shown; a comment sent within `BLOG_COMMENT_MIN_SECONDS` (3)
+  is a bot's;
+- rate limits (`BLOG_COMMENT_LIMITS`): 5 comments in 10 minutes per IP and per account.
+
+A bot's comment is discarded, but the answer is the same as for a comment waiting for moderation: it learns nothing.
+
+### Markdown
+
+The text of a post is a reduced Markdown, converted by `blog_markdown()`. Everything is escaped first: raw HTML is never
+passed through.
+
+| Write | Get |
+|-------|-----|
+| `# Heading` … `###### Heading` | `<h2>` … `<h6>` (one level down: the post title is the `<h1>`) |
+| a blank line | a new paragraph |
+| `- item` or `* item` | a bulleted list |
+| `1. item` or `1) item` | a numbered list |
+| `> text` | a quote |
+| ```` ``` ```` on a line, code, ```` ``` ```` | a code block, shown as is |
+| `**bold**`, `*italic*`, `` `code` `` | `<strong>`, `<em>`, `<code>` |
+| `[text](url)` | a link, only to `http://`, `https://`, `mailto:`, a local path (`/…`) or an anchor (`#…`); anything else stays text |
+
+### Functions
+
+| Function | |
+|----------|---|
+| `blog_comments_mode(): string` | `BLOG_COMMENTS`, checked |
+| `blog_can_comment(string $mode, ?array $user): bool` | whether the user (null: anonymous) may comment |
+| `blog_slugify(string $title): string` | the address from a title: `Caffè già pronto` → `caffe-gia-pronto` |
+| `blog_post_errors(array $input, ?int $id, ?PDO $pdo = null): array` | errors of a post's fields; `$id` is the post being edited |
+| `blog_post_save(array $fields, ?int $id, int $now, ?PDO $pdo = null): int` | creates or updates a post |
+| `blog_post(int $id, …): ?array`, `blog_published_post(string $slug, …): ?array` | a post by id (any status), a published post by slug |
+| `blog_published_posts(int $page, …): array` | `['posts' => …, 'pages' => …]` for the public list |
+| `blog_all_posts(…): array` | every post, with its published and pending comment counts |
+| `blog_post_delete(int $id, …): void` | deletes a post and its comments |
+| `blog_markdown(string $text): string` | HTML of a post body (see above) |
+| `blog_comment_html(string $text): string` | HTML of a comment: plain text |
+| `blog_comment_link_count(string $text): int` | links in a comment |
+| `blog_comment_is_spam(array $input, ?int $formAt, int $now): bool` | honeypot filled in, form never shown or sent too fast |
+| `blog_comment_status(?array $user, string $body): string` | `published` or `pending` |
+| `blog_comment_errors(array $input): array` | errors of a comment's fields |
+| `blog_comment_add(int $postId, ?int $userId, string $name, string $body, string $status, int $now, …): int` | stores a comment |
+| `blog_comment(int $id, …)`, `blog_comments(int $postId, …)` | a comment; the published comments of a post |
+| `blog_comments_for_moderation(int $recent = 50, …): array` | pending comments, then the latest published ones |
+| `blog_comment_approve(int $id, …)`, `blog_comment_delete(int $id, …)` | moderation |
+| `blog_comment_limits(string $ip, ?int $userId): array` | the rate limits of a comment, for `auth_limits_retry_after()` and `auth_limits_hit()` |
+
+Every function that touches the database takes an optional `?PDO $pdo` last, like the `db_*` functions.
+
+```php
+$post = blog_published_post('caffe-gia-pronto');
+echo '<h1>' . e($post['title']) . '</h1>' . blog_markdown($post['body']);
+```
 

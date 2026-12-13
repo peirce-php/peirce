@@ -25,7 +25,7 @@ require __DIR__ . '/lib/mail.php';
  * The project's modules, in dependency order (D24). The same list gives the order of the migrations
  * and the routes: each module receives every request under /<name> (D29). Never build it from request data.
  */
-const PEIRCE_MODULES = ['auth', 'dashboard'];
+const PEIRCE_MODULES = ['auth', 'dashboard', 'blog'];
 
 foreach (config_modules(PEIRCE_MODULES) as $module) {
     require __DIR__ . '/modules/' . $module . '/functions.php';
