@@ -617,3 +617,15 @@ D9), and the hot reload files and the favicon have no long cache (development on
 - **Two additions to the contract with pages**: `$g_layout = null` sends the output as it is (for XML, with its own
   `Content-Type`), and `$g_alternates` lists `<link rel="alternate">` for `_head.php`, so the blog's pages announce
   the feed to browsers and readers while `_head.php` stays a framework file.
+
+## D42 — Debian 13 as the server's operating system
+
+The production server runs Debian 13 "trixie", the current stable release: no snaps, advertising or telemetry, a long
+support window (about three years of security updates, then LTS until about 2030), offered as an official image by
+every VPS provider, and the same apt and systemd world as the Debian- and Ubuntu-based desktops used for development.
+The distribution's PHP does not matter: FrankenPHP is installed as a single static binary with PHP 8.6 inside (D3).
+VPS hardening and deploy are written for it: apt, systemd units, nftables, `unattended-upgrades`.
+
+Considered: AlmaLinux or Rocky 10 (ten years of support, but SELinux enforcing and a different toolset make hardening
+and deploy heavier), Alpine (musl and OpenRC instead of systemd, rare on VPS images), Fedora Server (releases supported
+for about 13 months, too short for a server). Ubuntu was left out for its snaps and advertising.

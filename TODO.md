@@ -77,7 +77,7 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] Migrations (D20): `lib/migrate.php`, `peirce migrate`, core `migrations/`
 - [x] Local `.env` read by the CLI, written by `new` and `dev` (D39)
 - [x] Seeds (D37): `peirce seed`, run once, `*.dev.php` development only; first administrator from `ADMIN_EMAIL` with an invite link
-- [ ] VPS hardening
+- [ ] VPS hardening (Debian 13, D42)
 - [ ] Deploy (from the terminal and from CI/CD)
 - [x] Lighthouse 100/100 measured on a generated project (D40); repeat before every release
 - [ ] ASVS 5.0 L2 checklist
