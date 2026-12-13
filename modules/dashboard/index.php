@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 $g_page = match ($g_route) {
     '/dashboard' => 'home.php',
+    '/dashboard/profile' => 'profile.php',
     default => null,
 };
 

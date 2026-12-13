@@ -129,16 +129,28 @@ auth_tokens (id, email, expires_at)   -- id is the SHA-256 of the token sent by 
 
 Times are Unix timestamps. To disable an account set `disabled_at`; to give a role set `role`.
 
+### Policy
+
+The project's authorization policy is `AUTH_POLICY` in `modules/auth/functions.php` (D32): role => list of permissions,
+or `true` for every permission. It ships with an administrator who can do everything and a basic user with no
+permissions; add your own roles and permissions there:
+
+```php
+const AUTH_POLICY = [
+    'admin' => true,
+    AUTH_DEFAULT_ROLE => [],
+    'editor' => ['blog.dashboard'],   // an example: only the blog section of the dashboard
+];
+```
+
 ### Using it in a page
 
 ```php
-// A reserved page.
-const POLICY = ['admin' => ['posts.edit', 'posts.delete'], 'editor' => ['posts.edit']];
-
-$userId = auth_require($g_session);                 // anonymous → 303 to /auth/login
-$role = db_value('SELECT role FROM users WHERE id = ?', [$userId]);
-auth_can(POLICY, $role, 'posts.edit') || auth_deny(); // otherwise 403
+$user = auth_user($g_session) ?? http_redirect('/auth/login');   // read from the database on every request
+auth_can(AUTH_POLICY, $user['role'], 'blog.publish') || auth_deny(); // otherwise 403
 ```
+
+In the reserved area, `dashboard_require()` does both (see [dashboard](#dashboard)).
 
 To come back to the page after logging in, pass the login path with `next`:
 `auth_require($g_session, '/auth/login?next=' . rawurlencode($g_route))`.
@@ -176,7 +188,8 @@ and the page stops. Put it at the top of every page that needs a login.
 
 ### `auth_can(array $policy, ?string $role, string $permission): bool`
 
-`true` only if `$policy` (role => list of permissions) gives `$role` the permission.
+`true` only if `$policy` gives `$role` the permission: the role's list contains it, or the role's value is `true`
+(every permission). Usually `$policy` is `AUTH_POLICY`; the parameter keeps the function pure and testable.
 Deny by default: no role, an unknown role or a permission not listed is `false`.
 Checks that depend on the data, such as ownership, are plain conditions in the page:
 `$post['author_id'] === $userId || auth_deny();`.
@@ -185,6 +198,11 @@ Checks that depend on the data, such as ownership, are plain conditions in the p
 
 Stops the page with `403 Forbidden`: the output printed so far is discarded and `views/403.php` is sent
 inside the default layout (only the fragment for a partial htmx request). Use it for every failed authorization check.
+
+### `auth_user(array $session, ?PDO $pdo = null): ?array`
+
+The logged-in user as `id`, `email`, `role`, read from the database on every call; `null` for an anonymous visitor and
+for an account deleted or disabled since the login, so a disabled account is out at its next request.
 
 ### `auth_user_email(array $session, ?PDO $pdo = null): ?string`
 
@@ -273,17 +291,25 @@ auth_limits_hit($limits, $now);
 
 ## dashboard
 
-The reserved area (D30): a layout with the account links and a sidebar of sections, and its home page at `/dashboard`.
-It depends on auth. Every page of the area requires a login; what each user may do there is checked by each page
-with `auth_can()`.
+The reserved area (D30, D32): a layout with the account links and a sidebar, its home page at `/dashboard` and the
+profile at `/dashboard/profile`. It depends on auth. Every page of the area requires a login; the sections of other
+modules also require a permission.
 
 ```
 modules/dashboard/
   functions.php       dashboard_* functions
-  index.php           /dashboard
+  index.php           /dashboard, /dashboard/profile
   views/_layout.php   the layout of the reserved area (DASHBOARD_LAYOUT)
-  views/home.php      the list of sections
+  views/home.php      the profile and the sections the user may open
+  views/profile.php   email, role, change of password
 ```
+
+### Profile
+
+Every logged-in user, whatever the role, sees `/dashboard/profile`: their email and role, and a form to change the
+password. The current password is required, and a wrong one counts as a failed login (`AUTH_LOGIN_LIMITS`); the new one
+passes `auth_password_errors()` (length, confirmation, email, Pwned Passwords). After the change every other session
+of the user ends and this one gets a new token.
 
 ### Sections
 
@@ -293,10 +319,14 @@ auth and the dashboard itself (`DASHBOARD_EXCLUDED_MODULES`), in the same order.
 pages: the blog has `/blog` (public) and `/blog/dashboard` (its management), both in `modules/blog/index.php`.
 So adding a module to `PEIRCE_MODULES` adds its section, and every module after the dashboard must have that page.
 
+A section needs the permission `<module>.dashboard` (`dashboard_permission()`, D32): the sidebar shows it only to the
+roles that have it in `AUTH_POLICY`, and its pages check it with `dashboard_require()`, so hiding the link is never
+the only protection. With the default policy only the administrator sees the sections.
+
 A page of a section:
 
 ```php
-dashboard_require($g_session, $g_route);   // anonymous → login, then back here
+$user = dashboard_require($g_session, $g_route, dashboard_permission('blog'));   // anonymous → login; no permission → 403
 $g_layout = DASHBOARD_LAYOUT;
 $g_title = 'Posts';
 $g_description = 'Manage the posts of the blog.';
@@ -306,18 +336,26 @@ The layout uses `views/_head.php` like the core layout, prints `auth_nav()` in t
 `<aside><nav>`, with `aria-current="page"` on the current one. A `<body>` with an `<aside>` is a two-column layout
 in `input.css` (one column on narrow screens).
 
-### `dashboard_links(array $modules, string $route): array`
+### `dashboard_permission(string $module): string`
 
-The sections: for every module of `$modules` except those in `DASHBOARD_EXCLUDED_MODULES`, `label` (the name with the
-first letter uppercase, dashes as spaces), `url` (`/<module>/dashboard`) and `current` (`$route` is that page or below it).
+The permission of a module's section: `"<module>.dashboard"`.
+
+### `dashboard_links(array $modules, string $route, array $policy, ?string $role): array`
+
+The sections `$role` may open: for every module of `$modules` except those in `DASHBOARD_EXCLUDED_MODULES` whose
+permission `$policy` grants to `$role`, `label` (the name with the first letter uppercase, dashes as spaces),
+`url` (`/<module>/dashboard`) and `current` (`$route` is that page or below it).
 
 ```php
-dashboard_links(['auth', 'dashboard', 'blog'], '/blog/dashboard/posts');
+dashboard_links(['auth', 'dashboard', 'blog'], '/blog/dashboard/posts', AUTH_POLICY, 'admin');
 // [['label' => 'Blog', 'url' => '/blog/dashboard', 'current' => true]]
+dashboard_links(['auth', 'dashboard', 'blog'], '/dashboard', AUTH_POLICY, 'user');
+// []
 ```
 
-### `dashboard_require(array $session, string $route): int`
+### `dashboard_require(array $session, string $route, ?string $permission = null, ?PDO $pdo = null): array`
 
-Id of the logged-in user. An anonymous visitor is redirected to `/auth/login?next=<route>`, so the login brings them
-back. Put it at the top of every page of the reserved area.
+The logged-in user (`id`, `email`, `role`, from `auth_user()`). An anonymous visitor, or an account disabled or deleted
+since the login, is redirected to `/auth/login?next=<route>`, so the login brings them back. With `$permission`, a role
+that `AUTH_POLICY` does not give it gets 403 (`auth_deny()`). Put it at the top of every page of the reserved area.
 

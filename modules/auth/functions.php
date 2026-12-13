@@ -30,6 +30,19 @@ const AUTH_PASSWORD_MAX_LENGTH = 128;
  */
 const AUTH_DEFAULT_ROLE = 'user';
 
+/**
+ * The project's authorization policy (D32): role => list of permissions, or true for every permission.
+ * The administrator can do everything; a basic user only what needs no permission (e.g. their profile).
+ * Add roles and permissions here, e.g. 'editor' => ['blog.dashboard'].
+ * A module's dashboard section needs the permission '<module>.dashboard' (dashboard_permission()).
+ *
+ * @var array<string, true|list<string>>
+ */
+const AUTH_POLICY = [
+    'admin' => true,
+    AUTH_DEFAULT_ROLE => [],
+];
+
 /** Seconds a link to set a password stays valid (registration and password reset, D28). */
 const AUTH_TOKEN_LIFETIME = 3600;
 
@@ -117,14 +130,18 @@ function auth_require(array $session, string $loginPath = '/auth/login'): int
 }
 
 /**
- * true if $role grants $permission according to $policy (role => list of permissions).
- * Deny by default: no role, an unknown role or a permission not listed is false.
+ * true if $role grants $permission according to $policy: role => list of permissions, or true for every permission
+ * (the administrator). Deny by default: no role, an unknown role or a permission not listed is false.
  *
- * @param array<string, list<string>> $policy
+ * @param array<string, true|list<string>> $policy
  */
 function auth_can(array $policy, ?string $role, string $permission): bool
 {
-    return $role !== null && in_array($permission, $policy[$role] ?? [], true);
+    if ($role === null) {
+        return false;
+    }
+    $granted = $policy[$role] ?? [];
+    return $granted === true || (is_array($granted) && in_array($permission, $granted, true));
 }
 
 /**
@@ -406,15 +423,26 @@ function auth_limits_hit(array $limits, int $now, ?PDO $pdo = null): void
 }
 
 /**
- * Email of the logged-in user, or null for an anonymous visitor (or an account deleted or disabled meanwhile).
+ * The logged-in user, read from the database on every call: null for an anonymous visitor, and for an account
+ * deleted or disabled since the login, so that takes effect at the next request.
+ *
+ * @return array{id: int, email: string, role: ?string}|null
  */
-function auth_user_email(array $session, ?PDO $pdo = null): ?string
+function auth_user(array $session, ?PDO $pdo = null): ?array
 {
     $userId = auth_user_id($session);
     if ($userId === null) {
         return null;
     }
-    return db_value('SELECT email FROM users WHERE id = ? AND disabled_at IS NULL', [$userId], $pdo);
+    return db_one('SELECT id, email, role FROM users WHERE id = ? AND disabled_at IS NULL', [$userId], $pdo);
+}
+
+/**
+ * Email of the logged-in user, or null for an anonymous visitor (or an account deleted or disabled meanwhile).
+ */
+function auth_user_email(array $session, ?PDO $pdo = null): ?string
+{
+    return auth_user($session, $pdo)['email'] ?? null;
 }
 
 /**

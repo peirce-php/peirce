@@ -383,3 +383,21 @@ the code runs: `APP_ENV`, `development` or `production`.
   in production.
 - Hot reload keeps its own switch (`FRANKENPHP_HOT_RELOAD`, D14): it is set by FrankenPHP, not by the application.
 
+## D32 — Authorization policy and dashboard sections by permission
+
+- **One policy**: `AUTH_POLICY` in `modules/auth/functions.php`, role => list of permissions, or `true` for every
+  permission. It ships with `admin => true` and the basic user (`user`, what the registration creates) with none.
+  The administrator having everything means a new module needs no change to the policy (and `peirce new` edits no
+  PHP); other roles are listed by whoever writes the application (`'editor' => ['blog.dashboard']`).
+  `auth_can()` stays a pure function of the policy it receives; deny by default is unchanged.
+- **Sections**: the section of module X needs the permission `X.dashboard`. The dashboard shows only the sections the
+  role may open, and every page of a section checks the permission itself (`dashboard_require($session, $route,
+  dashboard_permission('blog'))`): a hidden link is never the only protection (ASVS, server-side authorization).
+  So with the default policy only the administrator sees and opens the blog's management.
+- **Profile**: `/dashboard/profile`, a page of the dashboard for every logged-in user (no permission): email, role,
+  change of password with the current password (counted like a failed login when wrong), the same checks as every new
+  password, and the end of every other session. It is not a top-level `/profile`: that URL would belong to a module
+  named `profile` (D29).
+- **Fresh user on every request**: `dashboard_require()` reads the user from the database (`auth_user()`), so an account
+  disabled or a role changed since the login takes effect at the next request, as D23 promised.
+

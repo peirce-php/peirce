@@ -333,4 +333,31 @@ return [
         test_assert_contains('name="_csrf" value="' . sess_get($state, '_csrf') . '"', $html);
         test_assert_true(!str_contains($html, '/auth/login'), $html);
     },
+
+    'auth_can: true in the policy grants every permission' => static function (): void {
+        $policy = ['admin' => true, 'user' => [], 'editor' => ['blog.dashboard']];
+        test_assert_true(auth_can($policy, 'admin', 'blog.dashboard'));
+        test_assert_true(auth_can($policy, 'admin', 'anything.at.all'));
+        test_assert_true(auth_can($policy, 'editor', 'blog.dashboard'));
+        test_assert_true(!auth_can($policy, 'user', 'blog.dashboard'));
+        test_assert_true(!auth_can($policy, null, 'blog.dashboard'), 'no role');
+        test_assert_true(!auth_can(['admin' => false], 'admin', 'x'), 'only true grants everything');
+    },
+
+    'AUTH_POLICY: the admin can do everything, a basic user nothing' => static function (): void {
+        test_assert_true(auth_can(AUTH_POLICY, 'admin', 'blog.dashboard'));
+        test_assert_true(!auth_can(AUTH_POLICY, AUTH_DEFAULT_ROLE, 'blog.dashboard'));
+    },
+
+    'auth_user reads id, email and role of an enabled account' => static function () use ($db, $user, $now): void {
+        $pdo = $db();
+        $state = sess_load(null, $now, $pdo);
+        test_assert_same(null, auth_user($state, $pdo));
+        $id = $user($pdo, 'ada@example.com', 'x');
+        db_run("UPDATE users SET role = 'admin' WHERE id = ?", [$id], $pdo);
+        auth_login($state, $id);
+        test_assert_same(['id' => $id, 'email' => 'ada@example.com', 'role' => 'admin'], auth_user($state, $pdo));
+        db_run('UPDATE users SET disabled_at = 1 WHERE id = ?', [$id], $pdo);
+        test_assert_same(null, auth_user($state, $pdo), 'disabled since the login');
+    },
 ];
