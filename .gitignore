@@ -13,5 +13,13 @@ public/css/style.css
 
 # --- Framework repository only: `peirce new` copies the lines above, not these (D38) ---
 
-# Local build of the documentation (GitHub Pages builds it on its own, D15)
+# Local preview of the documentation (GitHub Pages builds it on its own, D15): build output, caches, gems
 docs/_site/
+docs/.jekyll-cache/
+docs/.jekyll-metadata
+docs/.bundle/
+docs/vendor/
+docs/Gemfile.lock
+
+# Local tool versions of whoever works on the framework (e.g. Ruby for the documentation preview)
+mise.toml

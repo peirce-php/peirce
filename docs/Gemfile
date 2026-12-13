@@ -1,0 +1,5 @@
+# Local preview of the documentation only (D15): the same Jekyll, theme and plugins as GitHub Pages.
+source "https://rubygems.org"
+
+gem "github-pages", group: :jekyll_plugins
+gem "webrick" # needed by `jekyll serve` since Ruby 3.0

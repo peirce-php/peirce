@@ -8,7 +8,7 @@ Stack: FrankenPHP, SQLite, Tailwind 4, htmx 4. Documentation: [docs/](docs/index
 ## Installation
 
 ```sh
-git clone <peirce repository> ~/.peirce
+git clone https://github.com/peirce-php/peirce.git ~/.peirce
 ln -s ~/.peirce/peirce ~/.local/bin/peirce
 peirce new myblog --with blog     # see docs/cli.md
 ```
