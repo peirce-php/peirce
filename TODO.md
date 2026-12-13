@@ -11,7 +11,7 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] `Caddyfile.dev` aligned with production (D13): `encode`, asset caching,
       security headers and CSP, `https://localhost:8443`, FrankenPHP hot reload (D14)
 - [x] Check the CSP in Chrome on pages using htmx (no console errors)
-- [ ] Production Caddyfile (compression, asset caching, security headers, HTTPS)
+- [x] Production Caddyfile (compression, asset caching, security headers, HTTPS), shared snippet with Caddyfile.dev (D43)
 - [x] `peirce` CLI skeleton with the `test` command and `lib/test.php` (D16)
 - [x] Tests for the parts already done (stream logs, security headers and CSP, 404, htmx fragment)
 - [x] `bootstrap.php` and the `lib/` directory
@@ -78,7 +78,7 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] Local `.env` read by the CLI, written by `new` and `dev` (D39)
 - [x] Seeds (D37): `peirce seed`, run once, `*.dev.php` development only; first administrator from `ADMIN_EMAIL` with an invite link
 - [ ] VPS hardening (Debian 13, D42)
-- [ ] Deploy (from the terminal and from CI/CD)
+- [ ] Deploy (from the terminal and from CI/CD, D43): `peirce deploy`, `rollback`, `backup`, `logs`, `secrets push|check`, pre-push hook
 - [x] Lighthouse 100/100 measured on a generated project (D40); repeat before every release
 - [ ] ASVS 5.0 L2 checklist
 - [ ] `peirce test` in CI (GitHub Actions) at the first public push

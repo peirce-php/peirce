@@ -17,7 +17,9 @@ migrations/        core database migrations (numbered SQL files)
 seeds/             the application's seeds (see seeds.md)
 tests/             tests, mirroring the structure of the code
 docs/              this documentation
-Caddyfile.dev      development configuration, same as production except for the address
+Caddyfile.common   the server rules shared by both configurations: compression, security headers and CSP, asset caching
+Caddyfile.dev      development configuration: localhost, hot reload
+Caddyfile          production configuration: APP_DOMAIN with automatic HTTPS, HSTS, www redirect, no admin API
 ```
 
 ## Project configuration: `app.php`
@@ -49,7 +51,7 @@ overwrites them.
 | `VERSION`, `public/index.php`, `public/js/htmx.min.js` | `modules/` (as starter kits are: copied, then the project's) |
 | core `migrations/` | `views/home.php`, `about.php`, `_layout.php`, the error pages, `_email.php`, `seeds/` |
 | `views/_head.php`, `views/styleguide.php`, `views/hello.php`, `views/sitemap.php` | `input.css`, `public/favicon.svg`, `public/robots.txt` |
-| `dev/hot-reload/` | `Caddyfile.dev`, `tests/` |
+| `dev/hot-reload/` | `Caddyfile`, `Caddyfile.common`, `Caddyfile.dev`, `tests/` |
 
 To change a style, override it in `input.css`; to change a page, edit the application's views. If you need to change a
 framework file, the framework probably needs a new option: say so upstream.
@@ -146,5 +148,6 @@ ADMIN_EMAIL=me@example.com
 | `ADMIN_EMAIL` | (required by `peirce seed` with the auth module) | the first administrator: gets the `admin` role and a link to choose the password (see [Seeds](seeds.md)) |
 | `BLOG_COMMENTS` | `off` | blog module: `off`, `users` (registered users only) or `everyone` (see [Modules](modules.md#blog)) |
 | `AUTH_PWNED_URL` | `https://api.pwnedpasswords.com/range/{prefix}` | auth module: where breached passwords are looked up (see [Modules](modules.md#auth)) |
+| `APP_DOMAIN` | (required by the production `Caddyfile`) | the site's domain, e.g. `example.com`: Caddy gets its certificate and redirects `www.example.com` to it |
 | `PEIRCE_ADDRESS` | `https://localhost:8443` | address in `Caddyfile.dev`; only `peirce test` changes it |
 | `PEIRCE_ADMIN` | `localhost:2019` | Caddy's admin API; `peirce test` turns it `off` |

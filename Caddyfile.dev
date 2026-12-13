@@ -1,6 +1,6 @@
-# Development Caddyfile (D13, D14): same rules as production, so Lighthouse can be measured
-# locally. Differences: localhost with Caddy's local certificate, no HSTS
-# (it would stick in the browser for all of localhost), FrankenPHP hot reload.
+# Development Caddyfile (D13, D14): the rules of Caddyfile.common, as in production, so Lighthouse can be measured
+# locally. Differences: localhost with Caddy's local certificate, no HSTS (it would stick in the browser for all
+# of localhost), FrankenPHP hot reload.
 #
 # Start: ./peirce dev   (or frankenphp run --config Caddyfile.dev)
 # `peirce test` uses this same file on http://127.0.0.1:<free port>, without the admin API (D16):
@@ -12,26 +12,7 @@
 }
 
 {$PEIRCE_ADDRESS:https://localhost:8443} {
-	# FrankenPHP sends the headers before the body: with the default threshold (512 bytes)
-	# encode would never compress PHP pages.
-	encode zstd br gzip {
-		minimum_length 1
-	}
-
-	header {
-		X-Content-Type-Options "nosniff"
-		X-Frame-Options "DENY"
-		Referrer-Policy "strict-origin-when-cross-origin"
-		Permissions-Policy "camera=(), microphone=(), geolocation=()"
-		Cross-Origin-Opener-Policy "same-origin"
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
-		-Server
-		-X-Powered-By
-	}
-
-	# Assets with versioned URLs (?v=...): long cache, in development too.
-	@assets path /css/* /js/*
-	header @assets Cache-Control "public, max-age=31536000, immutable"
+	import Caddyfile.common
 
 	# Mercure hub: only needed by hot reload. Anonymous, so never in production.
 	mercure {

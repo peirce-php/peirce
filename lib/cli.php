@@ -306,7 +306,7 @@ const CLI_FRAMEWORK_PATHS = [
 ];
 
 /** Application files copied as they are; the views not in CLI_FRAMEWORK_PATHS and the chosen modules are copied too. */
-const CLI_APP_PATHS = ['input.css', 'Caddyfile.dev', 'public/favicon.svg', 'seeds', 'tests/views'];
+const CLI_APP_PATHS = ['input.css', 'Caddyfile', 'Caddyfile.common', 'Caddyfile.dev', 'public/favicon.svg', 'seeds', 'tests/views'];
 
 /** Marks the end of the lines of .gitignore that a project needs: the ones after it are the framework repository's. */
 const CLI_GITIGNORE_MARKER = '# --- Framework repository only';

@@ -406,7 +406,7 @@ requests have no layout, so they need neither.
 | `view_render(string $file, array $vars = []): string` | the output of a view file that sees only `$vars`, not the caller's variables |
 | `view_asset(string $path): string` | `"$path?v=<mtime>"` for a file in `public/`; throws if the file is missing or the path leaves `public/` |
 
-`view_asset()` is how a page links a static file. `Caddyfile.dev` caches `/css/*` and `/js/*` for a year (`immutable`),
+`view_asset()` is how a page links a static file. `Caddyfile.common` caches `/css/*` and `/js/*` for a year (`immutable`),
 so their URLs must change when the files change: the version is the file's modification time.
 
 ```php

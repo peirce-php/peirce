@@ -41,8 +41,8 @@ frankenphp php-cli script.php                                  # run PHP from th
 ./peirce test [path…]                                          # tests (D16)
 ```
 
-`Caddyfile.dev` applies the same rules as production (compression, cache, security headers, CSP)
-so Lighthouse can be measured locally (D13). Caddy's local certificate must be trusted once:
+`Caddyfile.dev` and the production `Caddyfile` import the same rules from `Caddyfile.common` (compression, cache,
+security headers, CSP, D43), so Lighthouse can be measured locally (D13). Caddy's local certificate must be trusted once:
 on first start Caddy asks for the sudo password and installs it by itself. Alternatively, with the server running,
 run `frankenphp trust` in another terminal (it uses the admin API on `localhost:2019`; do not run it with `sudo`).
 
@@ -72,7 +72,8 @@ peirce                  project CLI (D10), commands in lib/cli.php
 modules/<name>/         functions.php (loaded by the bootstrap), index.php (pages under /<name>), module.php (manifest, D38), views/, migrations/, seeds/
 views/                  core pages; _layout.php is the default layout, _head.php the <head> shared by every layout
 input.css               Tailwind source of the application: imports lib/css/peirce.css; public/css/style.css is generated, never edit it by hand
-Caddyfile.dev           development configuration (D13); production Caddyfile *
+Caddyfile.common        server rules shared by development and production (D43): headers, CSP, caching, compression
+Caddyfile.dev           development configuration (D13); Caddyfile the production one (APP_DOMAIN, HTTPS, HSTS)
 migrations/             core migrations, NNNN_description.sql (D20)
 seeds/                  the application's seeds, NNNN_description.php, *.dev.php development only (D37)
 tests/                  tests, mirroring the structure of the code (D16); fixtures in tests/fixtures/*.fixture.php
@@ -86,7 +87,7 @@ A generated project gets two kinds of files. *Framework files* are never edited 
 replaces them: `VERSION`, `lib/` (with `lib/css/peirce.css`), `peirce`, `bootstrap.php`, `public/index.php`, `public/js/htmx.min.js`,
 core `migrations/`, `views/_head.php`, `views/styleguide.php`, `views/hello.php`, `views/sitemap.php`, `dev/hot-reload/`.
 *Application files* belong to the project: `app.php`, `modules/`, `seeds/`, `tests/views/`, the other `views/`, `input.css`, `public/favicon.svg`,
-`public/robots.txt`, `Caddyfile.dev`.
+`public/robots.txt`, `Caddyfile`, `Caddyfile.common`, `Caddyfile.dev`.
 Keep project-specific choices out of framework files: if a framework file needs a project value, it reads it from `app.php`
 or from the environment.
 

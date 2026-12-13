@@ -470,7 +470,7 @@ The split of every file:
 | `lib/`, `lib/css/peirce.css`, `peirce`, `bootstrap.php` | `app.php` |
 | `VERSION`, `public/index.php`, `public/js/htmx.min.js` | `modules/<chosen>/`, `tests/modules/<chosen>/`, `tests/fixtures/<chosen>/` |
 | core `migrations/` | `views/home.php`, `about.php`, `_layout.php`, `403.php`, `404.php`, `429.php`, `500.php`, `_email.php` |
-| `views/_head.php`, `views/styleguide.php`, `views/hello.php`, `views/sitemap.php` | `input.css`, `public/favicon.svg`, `public/robots.txt`, `Caddyfile.dev` (later the production `Caddyfile`) |
+| `views/_head.php`, `views/styleguide.php`, `views/hello.php`, `views/sitemap.php` | `input.css`, `public/favicon.svg`, `public/robots.txt`, `Caddyfile`, `Caddyfile.common`, `Caddyfile.dev` |
 | `dev/hot-reload/` | `seeds/`, `tests/views/`, `.gitignore`, a short `README.md` |
 
 Not copied by `peirce new`: `docs/`, `DECISIONS.md`, `PRD.md`, `TODO.md`, `CLAUDE.md`, the framework's own tests and
@@ -547,7 +547,7 @@ The four Lighthouse items left from D13.
 - **The CSS is built by `new`** with Tailwind, when it is in the `PATH`: every page links `public/css/style.css`
   (`view_asset()`), so without it every page is a 500. For the same reason the test server refuses to start without it,
   with the command to build it.
-- **What is copied** (D35): the framework files as they are; the application files `input.css`, `Caddyfile.dev`,
+- **What is copied** (D35): the framework files as they are; the application files `input.css`, the Caddyfiles,
   `public/favicon.svg`, `seeds/`, the views that are not framework files, `tests/views/` (a starting test of the core
   pages) and, for each module, `modules/<m>/`, `tests/modules/<m>/`, `tests/fixtures/<m>/`. Written: `app.php` (this
   repository's, with the project's name and modules), `public/robots.txt` without the rules of the modules left out,
@@ -629,3 +629,51 @@ VPS hardening and deploy are written for it: apt, systemd units, nftables, `unat
 Considered: AlmaLinux or Rocky 10 (ten years of support, but SELinux enforcing and a different toolset make hardening
 and deploy heavier), Alpine (musl and OpenRC instead of systemd, rare on VPS images), Fedora Server (releases supported
 for about 13 months, too short for a server). Ubuntu was left out for its snaps and advertising.
+
+## D43 — Production: server layout, hardening, deploy, backups, secrets
+
+Decisions for v0.1.0; the commands are written one at a time, each with its tests and documentation.
+
+- **FrankenPHP is the static binary** of the GitHub releases, with a pinned version and a verified checksum: the same
+  runtime as in development, PHP 8.6 inside. The apt packages of `pkg.henderkes.com` were considered: updates through
+  apt, but a third-party repository whose documentation lists PHP 8.2–8.5.
+- **One application per server** for now: only one FrankenPHP can bind ports 80 and 443, and several applications
+  would share its configuration and restarts. To revisit when needed.
+- **Server layout**: a system user for the application; `/srv/<app>/releases/<time>/`, one per deploy, and a
+  `current` symlink to the live one; `/srv/<app>/shared/` for the database (`DB_PATH`) and its backups; environment
+  variables in `/etc/<app>/env`, readable only by the application. A systemd service runs FrankenPHP with sandboxing
+  (`ProtectSystem`, `NoNewPrivileges`, writes only to `shared/`) and `CAP_NET_BIND_SERVICE` instead of root. Logs go to
+  the journal (12-factor); `peirce logs` shows them over SSH.
+- **One source for the server rules**: headers, CSP, caching, compression and PHP move to a snippet imported by both
+  `Caddyfile.dev` and the production `Caddyfile` (application files), so development stays aligned with production
+  (D13). Production adds the real domain with automatic HTTPS, HSTS and the `www` redirect, and has no hot reload or
+  Mercure.
+- **`peirce harden <host>`**, run once as root over SSH and safe to run again: updates and `unattended-upgrades`, a
+  deploy user with the developer's SSH key, SSH by key only and no root login, nftables with only 22, 80, 443 and
+  443/udp (HTTP/3) open, UTC, then FrankenPHP, the application's user, directories and systemd service. The SSH port is
+  not moved (obscurity is not security) and there is no fail2ban, since passwords are off.
+- **What is deployed is what is committed**: `git archive` of HEAD plus the minified CSS built locally (the server
+  needs no Tailwind), sent as a tar stream over SSH, without rsync. A dirty working tree stops the deploy.
+- **Deploy sequence**: extract into a new release and link `shared/`; back up the database (`peirce backup`, at every
+  deploy); `peirce migrate` and `peirce seed` with the production environment; move `current`; restart the service
+  (about a second of downtime, accepted: the applications are not mission critical); check that `/` answers, and
+  go back to the previous release by itself if it does not. The last 5 releases are kept; `peirce rollback` moves
+  `current` back.
+- **Rollback and forward-only migrations (D20)**: a rollback restores code, never the schema. For v0.1.0 only
+  compatible migrations are written (new tables, columns with a default, indexes), which the previous code ignores;
+  a column is removed or renamed in two releases, first the code that stops using it, then the migration. The backup
+  taken before migrating is the way out when a migration goes wrong.
+- **Backups**: `peirce backup` copies the database consistently with `VACUUM INTO`, also while the application writes;
+  a systemd timer runs it every night and 14 copies are kept in `shared/backups/`. Off-server copies (Litestream to S3
+  storage, provider snapshots) come after v0.1.0.
+- **Deploy from CI**: GitHub Actions runs `peirce test` on every push to `main` and, if it passes, `peirce deploy`,
+  with the SSH key and the production environment in secrets. Set up with the first public push.
+- **The production environment** is `.env.production` on the developer's machine (ignored by git, `.env.*`), which
+  `peirce deploy` writes to `/etc/<app>/env`; in CI the same content is a secret. GitHub secrets cannot be read back,
+  so the two are compared by fingerprint: `peirce secrets push` uploads the file as one secret, `ENV_PRODUCTION`, and
+  its SHA-256 as a readable repository variable. `peirce deploy` checks the local file against that variable, CI checks
+  the secret against it: a mismatch stops the deploy. A SHA-256 of a file of keys and passwords does not reveal them.
+- **A pre-push hook closes the gap** of a push to `main` with a local file that was changed but not uploaded, where CI
+  would deploy the old secret without noticing: `.githooks/pre-push`, versioned and enabled with `core.hooksPath` by
+  `peirce secrets push`, calls `./peirce secrets check` (the logic stays in the CLI, tested) and blocks the push on a
+  mismatch. Without a local `.env.production` (a push from another machine) it warns and lets the push through.

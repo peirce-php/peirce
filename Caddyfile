@@ -1,0 +1,24 @@
+# Production Caddyfile (D43): the rules of Caddyfile.common, on the real domain.
+# APP_DOMAIN is the site's host (example.com, without https://), from /etc/<app>/env; APP_URL must be
+# https://APP_DOMAIN. Caddy gets and renews the certificate by itself (Let's Encrypt) and redirects HTTP to HTTPS.
+{
+	# The deploy restarts the service with systemd: no admin API is needed.
+	admin off
+}
+
+# The www host is only a redirect to the site.
+www.{$APP_DOMAIN} {
+	redir https://{$APP_DOMAIN}{uri} permanent
+}
+
+{$APP_DOMAIN} {
+	import Caddyfile.common
+
+	# Browsers use HTTPS only, for a year, on every subdomain too (ASVS 5.0 L2).
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+	handle {
+		root * public/
+		php_server
+	}
+}

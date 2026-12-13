@@ -1,0 +1,23 @@
+# Rules shared by Caddyfile.dev and the production Caddyfile (D13, D43): one source, so that development
+# behaves like production. Imported inside a site block: `import Caddyfile.common`.
+
+# FrankenPHP sends the headers before the body: with the default threshold (512 bytes)
+# encode would never compress PHP pages.
+encode zstd br gzip {
+	minimum_length 1
+}
+
+header {
+	X-Content-Type-Options "nosniff"
+	X-Frame-Options "DENY"
+	Referrer-Policy "strict-origin-when-cross-origin"
+	Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	Cross-Origin-Opener-Policy "same-origin"
+	Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	-Server
+	-X-Powered-By
+}
+
+# Assets with versioned URLs (?v=..., view_asset()): long cache.
+@assets path /css/* /js/*
+header @assets Cache-Control "public, max-age=31536000, immutable"
