@@ -252,6 +252,91 @@ return [
         test_assert_same(server_harden_script(PEIRCE_APP, 'ssh-ed25519 AAAA'), $result['stdout']);
     },
 
+    'backup copies the database beside it and keeps the newest copies' => static function (): void {
+        $dir = sys_get_temp_dir() . '/peirce-test-backup-' . bin2hex(random_bytes(4));
+        mkdir($dir);
+        try {
+            $none = test_php("require 'bootstrap.php'; require 'lib/server.php'; require 'lib/cli.php'; exit(cli_backup());", ['DB_PATH' => "$dir/app.sqlite"]);
+            test_assert_same(0, $none['code'], $none['stderr']);
+            test_assert_contains('No database to back up', $none['stdout']);
+
+            db_run('CREATE TABLE t (v TEXT)', [], $pdo = db_connect("$dir/app.sqlite"));
+            db_run("INSERT INTO t VALUES ('kept')", [], $pdo);
+            $result = test_php("require 'bootstrap.php'; require 'lib/server.php'; require 'lib/cli.php'; exit(cli_backup());", ['DB_PATH' => "$dir/app.sqlite"]);
+            test_assert_same(0, $result['code'], $result['stderr']);
+            $copies = glob("$dir/backups/" . PEIRCE_APP . '-*.sqlite');
+            test_assert_same(1, count($copies));
+            test_assert_same('kept', db_value('SELECT v FROM t', [], db_connect($copies[0])));
+            test_assert_same(0700, fileperms("$dir/backups") & 0777);
+            test_assert_throws(RuntimeException::class, static fn () => db_backup($copies[0], $pdo));
+        } finally {
+            test_remove_dir($dir);
+        }
+        test_assert_same(['a-1', 'a-2'], cli_backup_old(['a-4', 'a-1', 'a-3', 'a-2'], 2));
+        test_assert_same([], cli_backup_old(['a-1'], 14));
+    },
+
+    'deploy, rollback and logs need a valid .env.production, and the server is APP_DOMAIN unless given' => static function (): void {
+        $dir = sys_get_temp_dir() . '/peirce-test-production-' . bin2hex(random_bytes(4));
+        mkdir($dir);
+        try {
+            test_assert_contains('No .env.production', (string) cli_production([], $dir));
+            file_put_contents("$dir/.env.production", "APP_DOMAIN=example.com\nAPP_URL=http://example.com\n");
+            test_assert_contains('APP_URL must be https://example.com', (string) cli_production([], $dir));
+            file_put_contents("$dir/.env.production", "APP_DOMAIN=example.com\nAPP_URL=https://example.com\n");
+            test_assert_same('example.com', cli_production([], $dir)['host']);
+            test_assert_same('203.0.113.5', cli_production(['203.0.113.5'], $dir)['host']);
+            test_assert_same(['--follow'], cli_production(['--follow'], $dir, ['--follow'])['flags']);
+            foreach ([['a.com', 'b.com'], ['-oProxyCommand=x'], ['root@example.com'], ['--follow']] as $args) {
+                test_assert_true(is_string(cli_production($args, $dir)), implode(' ', $args));
+            }
+        } finally {
+            test_remove_dir($dir);
+        }
+    },
+
+    'deploy refuses uncommitted changes, and the release is HEAD with its CSS and revision' => static function (): void {
+        $dir = sys_get_temp_dir() . '/peirce-test-deploy-' . bin2hex(random_bytes(4));
+        mkdir("$dir/stage/public/css", 0700, true);
+        mkdir("$dir/project");
+        $project = "$dir/project";
+        $git = static function (string ...$args) use ($project): string {
+            exec('git -C ' . escapeshellarg($project) . ' -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false '
+                . implode(' ', array_map(escapeshellarg(...), $args)) . ' 2>&1', $output, $code);
+            test_assert_same(0, $code, implode("\n", $output));
+            return implode("\n", $output);
+        };
+        try {
+            file_put_contents("$project/input.css", "@import \"tailwindcss\";\n");
+            file_put_contents("$project/index.html", "<p class=\"underline\">x</p>\n");
+            file_put_contents("$project/.gitignore", ".env.*\n");
+            file_put_contents("$project/.env.production", "APP_DOMAIN=example.com\nAPP_URL=https://example.com\n");
+            $git('init', '-q');
+            $git('add', '.');
+            $git('commit', '-qm', 'first');
+            $commit = $git('rev-parse', 'HEAD');
+
+            file_put_contents("$project/index.html", "changed\n");
+            $code = "require 'bootstrap.php'; require 'lib/server.php'; require 'lib/cli.php'; exit(cli_deploy([], " . var_export($project, true) . '));';
+            $dirty = test_php($code);
+            test_assert_same(1, $dirty['code']);
+            test_assert_contains('Uncommitted changes', $dirty['stderr']);
+            $git('checkout', '-q', 'index.html');
+            file_put_contents("$project/untracked.txt", "not committed\n");
+            test_assert_contains('Uncommitted changes', test_php($code)['stderr'], 'untracked files too');
+            unlink("$project/untracked.txt");
+
+            cli_deploy_archive($project, (string) cli_dev_find('tailwindcss', (string) getenv('PATH')), "$dir/stage", $commit);
+            exec('tar -tf ' . escapeshellarg("$dir/stage/release.tar"), $files);
+            sort($files);
+            test_assert_same(['.gitignore', 'REVISION', 'index.html', 'input.css', 'public/css/style.css'], $files, '.env.production never leaves');
+            exec('tar -xOf ' . escapeshellarg("$dir/stage/release.tar") . ' public/css/style.css', $css);
+            test_assert_contains('underline', implode('', $css), 'Tailwind saw the committed files');
+        } finally {
+            test_remove_dir($dir);
+        }
+    },
+
     'when a process stops the others are stopped too, with exit code 1' => static function () use ($devRun, $devEnd): void {
         $run = $devRun(['php' => 'exit', 'css' => 'wait']);
         $end = $devEnd($run);

@@ -41,6 +41,10 @@ function cli_main(array $argv, string $root, ?string $cwd = null): int
         'seed' => cli_seed($root),
         'dev' => cli_dev($root),
         'harden' => cli_harden($args, (string) getenv('HOME')),
+        'deploy' => cli_deploy($args, $root),
+        'rollback' => cli_rollback($args, $root),
+        'logs' => cli_logs($args, $root),
+        'backup' => cli_backup(),
         'help', '--help', '-h' => cli_help(),
         default => cli_unknown($command),
     };
@@ -102,6 +106,12 @@ function cli_help(): int
           dev            development environment: FrankenPHP, Tailwind in watch mode and Mailpit
           harden [user@]host [--key file] [--print]
                          prepare a Debian 13 server (first time as root@host, then as admin)
+          deploy [host]  deploy the committed HEAD with .env.production (host: APP_DOMAIN by default)
+          rollback [host]
+                         put the previous release back live (code only, not the database)
+          logs [host] [--follow]
+                         the application's logs on the server
+          backup         copy the database into backups/ beside it, keeping the last 14
           migrate        apply the pending database migrations (database: DB_PATH)
           seed           run the seeds not run yet (*.dev.php ones only with APP_ENV=development)
           test [path…]   run the tests (default: tests/); accepts directories and files
@@ -199,6 +209,205 @@ function cli_harden_args(array $args, string $home): array|string
         return "$keyFile is not an SSH public key.";
     }
     return [...$parsed, 'key' => $key, 'print' => $print];
+}
+
+/**
+ * `peirce backup`: copies the database into backups/ beside it (D43), named after the project and the time, and
+ * removes the oldest copies beyond SERVER_KEEP_BACKUPS. Without a database there is nothing to copy.
+ */
+function cli_backup(): int
+{
+    $database = db_path();
+    if (!is_file($database)) {
+        fwrite(STDOUT, "No database to back up: $database" . PHP_EOL);
+        return 0;
+    }
+    $dir = dirname($database) . '/backups';
+    if (!is_dir($dir)) {
+        mkdir($dir, 0700);
+    }
+    $file = $dir . '/' . PEIRCE_APP . '-' . gmdate('Ymd\THis\Z') . '.sqlite';
+    db_backup($file);
+    fwrite(STDOUT, "Backed up to $file" . PHP_EOL);
+    foreach (cli_backup_old(glob($dir . '/' . PEIRCE_APP . '-*.sqlite') ?: [], SERVER_KEEP_BACKUPS) as $old) {
+        unlink($old);
+        fwrite(STDOUT, "Removed $old" . PHP_EOL);
+    }
+    return 0;
+}
+
+/**
+ * The backups to remove so that the newest $keep remain. Their names sort by time.
+ *
+ * @param list<string> $files
+ * @return list<string>
+ */
+function cli_backup_old(array $files, int $keep): array
+{
+    sort($files);
+    return array_slice($files, 0, max(0, count($files) - $keep));
+}
+
+/**
+ * The production environment (.env.production, D43) and the server it goes to: the host given, or APP_DOMAIN.
+ * Or the message that explains what is wrong.
+ *
+ * @param list<string> $args
+ * @param list<string> $flags the options the command accepts
+ * @return array{host: string, env: array<string, string>, flags: list<string>}|string
+ */
+function cli_production(array $args, string $root, array $flags = []): array|string
+{
+    $file = $root . '/.env.production';
+    if (!is_file($file)) {
+        return 'No .env.production: write the production environment there (see docs/production.md).';
+    }
+    $env = config_env_parse((string) file_get_contents($file));
+    $problem = server_env_problem($env);
+    if ($problem !== null) {
+        return ".env.production: $problem";
+    }
+    $given = array_values(array_diff($args, $flags));
+    if (count($given) > 1 || array_filter($given, static fn (string $arg): bool => str_starts_with($arg, '-')) !== []) {
+        return 'Invalid arguments.';
+    }
+    $host = $given[0] ?? $env['APP_DOMAIN'];
+    if (server_target($host) === null || str_contains($host, '@')) {
+        return "Invalid host: $host";
+    }
+    return ['host' => $host, 'env' => $env, 'flags' => array_values(array_intersect($args, $flags))];
+}
+
+/**
+ * Runs $command with standard output and error passed through, and $input (a file path) or nothing as standard
+ * input. Returns its exit code.
+ *
+ * @param list<string> $command
+ */
+function cli_run(array $command, ?string $input = null, ?string $cwd = null): int
+{
+    $process = proc_open($command, [0 => $input === null ? ['file', '/dev/null', 'r'] : ['file', $input, 'r'], 1 => STDOUT, 2 => STDERR], $pipes, $cwd);
+    return proc_close($process);
+}
+
+/**
+ * Runs $command and returns its exit code and standard output; standard error is passed through.
+ *
+ * @param list<string> $command
+ * @return array{code: int, stdout: string}
+ */
+function cli_capture(array $command, ?string $cwd = null): array
+{
+    $process = proc_open($command, [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => STDERR], $pipes, $cwd);
+    $stdout = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    return ['code' => proc_close($process), 'stdout' => $stdout];
+}
+
+/**
+ * `peirce deploy [host]` (D43): sends the committed HEAD, with the CSS built here, to the server as a new release,
+ * and runs server_deploy_script() there as the deploy account. A working tree with uncommitted changes stops it:
+ * what is deployed is what is committed.
+ *
+ * @param list<string> $args
+ */
+function cli_deploy(array $args, string $root): int
+{
+    $production = cli_production($args, $root);
+    if (is_string($production)) {
+        fwrite(STDERR, $production . PHP_EOL . 'Usage: peirce deploy [host]' . PHP_EOL);
+        return 2;
+    }
+    $status = cli_capture(['git', 'status', '--porcelain'], $root);
+    if ($status['code'] !== 0 || $status['stdout'] !== '') {
+        fwrite(STDERR, ($status['code'] !== 0 ? 'Not a git repository with a commit.' : 'Uncommitted changes: commit them, or stash them, first.') . PHP_EOL);
+        return 1;
+    }
+    $tailwind = cli_dev_find('tailwindcss', (string) getenv('PATH'));
+    if ($tailwind === null) {
+        fwrite(STDERR, 'The Tailwind CLI (tailwindcss) is needed to build the CSS: see README.md.' . PHP_EOL);
+        return 1;
+    }
+    $commit = trim(cli_capture(['git', 'rev-parse', 'HEAD'], $root)['stdout']);
+    $release = server_release_id(time(), $commit);
+    $paths = server_paths(PEIRCE_APP);
+    $script = server_deploy_script($paths, PEIRCE_APP, $release, server_env_file($production['env'], PEIRCE_APP), $production['env']['APP_DOMAIN']);
+
+    $stage = sys_get_temp_dir() . '/peirce-deploy-' . bin2hex(random_bytes(6));
+    mkdir($stage . '/public/css', 0700, true);
+    try {
+        fwrite(STDOUT, "==> Building release $release" . PHP_EOL);
+        cli_deploy_archive($root, $tailwind, $stage, $commit);
+        fwrite(STDOUT, "==> Sending it to {$production['host']}" . PHP_EOL);
+        $code = cli_run(server_ssh(SERVER_DEPLOY, $production['host'], server_extract_command($paths, $release)), $stage . '/release.tar');
+        if ($code !== 0) {
+            fwrite(STDERR, 'The release could not be sent: is the server prepared with peirce harden?' . PHP_EOL);
+            return 1;
+        }
+        file_put_contents($stage . '/deploy.sh', $script);
+        return cli_run(server_ssh(SERVER_DEPLOY, $production['host'], 'bash -s'), $stage . '/deploy.sh') === 0 ? 0 : 1;
+    } finally {
+        array_map(unlink(...), array_filter(["$stage/release.tar", "$stage/deploy.sh", "$stage/REVISION", "$stage/public/css/style.css"], is_file(...)));
+        array_map(rmdir(...), ["$stage/public/css", "$stage/public", $stage]);
+    }
+}
+
+/**
+ * Writes $stage/release.tar: the files of HEAD (`git archive`), the CSS built with Tailwind, and REVISION with the
+ * commit, so the server can tell which commit is live.
+ */
+function cli_deploy_archive(string $root, string $tailwind, string $stage, string $commit): void
+{
+    cli_css($tailwind, $root, $stage . '/public/css/style.css');
+    file_put_contents($stage . '/REVISION', $commit . "\n");
+    $steps = [
+        ['git', 'archive', '--format=tar', '-o', $stage . '/release.tar', $commit],
+        ['tar', '-rf', $stage . '/release.tar', '-C', $stage, 'public/css/style.css', 'REVISION'],
+    ];
+    foreach ($steps as $step) {
+        if (cli_capture($step, $root)['code'] !== 0) {
+            throw new RuntimeException('Could not build the release: ' . implode(' ', $step));
+        }
+    }
+}
+
+/**
+ * `peirce rollback [host]` (D43): the release before the live one goes back live.
+ *
+ * @param list<string> $args
+ */
+function cli_rollback(array $args, string $root): int
+{
+    $production = cli_production($args, $root);
+    if (is_string($production)) {
+        fwrite(STDERR, $production . PHP_EOL . 'Usage: peirce rollback [host]' . PHP_EOL);
+        return 2;
+    }
+    $script = sys_get_temp_dir() . '/peirce-rollback-' . bin2hex(random_bytes(6));
+    file_put_contents($script, server_rollback_script(server_paths(PEIRCE_APP), $production['env']['APP_DOMAIN']));
+    try {
+        return cli_run(server_ssh(SERVER_DEPLOY, $production['host'], 'bash -s'), $script) === 0 ? 0 : 1;
+    } finally {
+        unlink($script);
+    }
+}
+
+/**
+ * `peirce logs [host] [--follow]` (D43): the last lines of the application's journal on the server, and with
+ * --follow the new ones as they come.
+ *
+ * @param list<string> $args
+ */
+function cli_logs(array $args, string $root): int
+{
+    $production = cli_production($args, $root, ['--follow']);
+    if (is_string($production)) {
+        fwrite(STDERR, $production . PHP_EOL . 'Usage: peirce logs [host] [--follow]' . PHP_EOL);
+        return 2;
+    }
+    $command = 'journalctl --unit ' . server_paths(PEIRCE_APP)['service'] . ' --lines 200 --no-pager'
+        . ($production['flags'] === [] ? '' : ' --follow');
+    return cli_run(server_ssh(SERVER_DEPLOY, $production['host'], $command));
 }
 
 /**
@@ -442,7 +651,7 @@ function cli_new(array $args, string $root, string $cwd): int
     $steps = ['cd ' . $parsed['name']];
     $tailwind = cli_dev_find('tailwindcss', (string) getenv('PATH'));
     if ($tailwind !== null) {
-        cli_new_css($tailwind, $target); // the pages link it: without it they fail, tests included
+        cli_css($tailwind, $target, $target . '/public/css/style.css'); // the pages link it: without it they fail, tests included
     } else {
         $steps[] = 'tailwindcss -i input.css -o public/css/style.css --minify   # Tailwind was not found in the PATH';
     }
@@ -668,13 +877,13 @@ function cli_new_readme(string $name): string
 /**
  * Builds public/css/style.css of the project in $target with the Tailwind CLI. Throws with Tailwind's output if it fails.
  */
-function cli_new_css(string $tailwind, string $target): void
+function cli_css(string $tailwind, string $root, string $output): void
 {
     $process = proc_open(
-        [$tailwind, '-i', $target . '/input.css', '-o', $target . '/public/css/style.css', '--minify'],
+        [$tailwind, '-i', $root . '/input.css', '-o', $output, '--minify'],
         [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
         $pipes,
-        $target,
+        $root,
     );
     $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
     fclose($pipes[1]);

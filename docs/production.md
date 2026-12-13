@@ -1,7 +1,7 @@
 # Production
 
 A Peirce application runs on a Debian 13 server of its own (D42), with FrankenPHP serving HTTPS directly: no
-container, no other web server. The server is prepared once with `peirce harden`; `peirce deploy` (to come) sends a
+container, no other web server. The server is prepared once with `peirce harden`; `peirce deploy` sends a
 release to it.
 
 ## Preparing the server: `peirce harden`
@@ -29,7 +29,8 @@ they should be, whatever it finds. In order, it:
 5. installs FrankenPHP: the static binary of the GitHub release pinned in `lib/server.php`, checked against its
    SHA-256, for `x86_64` or `aarch64`; it is downloaded only when the installed one is not that binary;
 6. installs the systemd service, enabled but not started: the first deploy starts it. When a release is already live,
-   it restarts it, for a new FrankenPHP or service;
+   it restarts it, for a new FrankenPHP or service. It also installs the timer of the nightly backup (see
+   [Backups](#backups));
 7. turns on the firewall (nftables): incoming connections only on 22 (SSH), 80, 443 and 443/udp (HTTP/3);
 8. last, closes SSH: keys only, no `root`, only `admin` and `deploy`. Your session stays open; the next one is as
    `admin`.
@@ -63,3 +64,84 @@ production `Caddyfile` (see [Structure](structure.md)) and the environment of `/
 can write only to `shared/` and its state directory, sees no home directories, and binds ports 80 and 443 through
 `CAP_NET_BIND_SERVICE` instead of running as root. Its logs go to the journal:
 `journalctl -u <app>` on the server.
+
+## The production environment: `.env.production`
+
+The production configuration lives in `.env.production` at the project's root, on your machine: `.gitignore` keeps it
+out of git (`.env.*`). It has the same format as `.env` (see [Configuration](structure.md#configuration)), and needs at
+least:
+
+```sh
+APP_DOMAIN=example.com
+APP_URL=https://example.com
+MAIL_URL=smtps://user:password@smtp.example.com:465
+MAIL_FROM=noreply@example.com
+ADMIN_EMAIL=me@example.com
+```
+
+`APP_URL` must be `https://` followed by `APP_DOMAIN`. Do not set `DB_PATH`: the server sets it to the database in
+`shared/`. A value cannot contain a single quote: on the server each value is written in single quotes, which systemd
+and the CLI both read literally, `$`, `#` and backslashes included.
+
+## Deploying: `peirce deploy`
+
+```sh
+./peirce deploy                 # to APP_DOMAIN
+./peirce deploy 203.0.113.5     # to another address, e.g. before the domain points to the server
+```
+
+What is deployed is what is committed: with uncommitted changes, or files git does not know, the deploy stops.
+
+On your machine it builds the release: the files of `HEAD` (`git archive`), the minified CSS built with Tailwind (the
+server has no Tailwind), and a `REVISION` file with the commit. It sends it over SSH as the `deploy` account into
+`releases/<UTC time>-<commit>/`, then on the server:
+
+1. writes `/etc/<app>/env` from `.env.production`, plus `DB_PATH`, and links the release's `.env` to it, so the CLI
+   reads the same environment as the service;
+2. backs up the database (`peirce backup`);
+3. runs `peirce migrate` and `peirce seed` as the application's user;
+4. puts the release live (the `current` link) and restarts the service: about a second without answers;
+5. checks from the server that `https://<APP_DOMAIN>/` answers, for up to a minute (the first deploy waits for the
+   certificate). If it does not, the previous release goes back live and the deploy fails: the new one stays in
+   `releases/`, to look at;
+6. removes the oldest releases beyond 5.
+
+If a step before 4 fails, the live release is untouched and the new one is removed. A migration that ran stays: the
+backup of step 2 is the way back (see below).
+
+## Going back: `peirce rollback`
+
+```sh
+./peirce rollback
+```
+
+Puts the release before the live one back live and checks that it answers. It changes the code, never the database:
+migrations only go forward (D20). So write migrations the previous code can live with: new tables, new columns with
+a default, new indexes. To remove or rename a column, take two deploys: first the code that stops using it, then the
+migration.
+
+If a migration itself went wrong, restore the backup taken just before it, on the server as `admin`:
+
+```sh
+sudo systemctl stop myblog
+sudo -u myblog cp /srv/myblog/shared/backups/myblog-<time>.sqlite /srv/myblog/shared/myblog.sqlite
+sudo rm -f /srv/myblog/shared/myblog.sqlite-wal /srv/myblog/shared/myblog.sqlite-shm
+sudo systemctl start myblog
+```
+
+## Backups
+
+`peirce backup` copies the database with SQLite's `VACUUM INTO`, consistent even while the site writes, into
+`shared/backups/`, keeping the last 14 copies. On the server it runs every night around 03:00 UTC (the
+`<app>-backup.timer` installed by `peirce harden`, and at boot if the server was off at that time), and before every
+migration. The copies stay on the server: copies elsewhere (Litestream, the provider's snapshots) come later.
+
+## Logs
+
+```sh
+./peirce logs             # the last 200 lines
+./peirce logs --follow    # and the new ones, until Ctrl+C
+```
+
+The application logs to standard output and error (12-factor), which systemd keeps in the journal; `deploy` may read
+it.

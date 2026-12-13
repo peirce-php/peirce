@@ -108,6 +108,30 @@ the public key to install (default: the first of `~/.ssh/id_ed25519.pub`, `id_ec
 writes the script instead of running it. It can run again. Exit code: the script's, `2` for wrong arguments or no key.
 See [Production](production.md).
 
+### `peirce deploy [host]`
+
+Deploys the committed `HEAD` with the environment in `.env.production`, to `host` or else to `APP_DOMAIN`, as the
+`deploy` account: a working tree with uncommitted changes stops it. It builds the CSS here, sends the release, then
+on the server writes the environment, backs up the database, migrates, seeds, puts the release live and checks that
+the site answers, going back to the previous release by itself if it does not. Exit code `1` if anything fails, `2`
+for wrong arguments or an invalid `.env.production`. See [Production](production.md#deploying-peirce-deploy).
+
+### `peirce rollback [host]`
+
+Puts the release before the live one back live, and checks that the site answers. Code only: the database stays as
+the last deploy left it. Run it again to go back further.
+
+### `peirce logs [host] [--follow]`
+
+The last 200 lines of the application's journal on the server; with `--follow`, the new ones as they come (Ctrl+C to
+stop).
+
+### `peirce backup`
+
+Copies the database (`DB_PATH`) into `backups/` beside it, as `<project>-<UTC time>.sqlite`, and removes the oldest
+copies beyond 14. On the server a systemd timer runs it every night, and every deploy runs it before migrating. It
+works locally too.
+
 ### `peirce test [path…]`
 
 Runs the tests. With no arguments it runs every `*_test.php` file under `tests/`.

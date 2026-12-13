@@ -19,6 +19,10 @@ const SERVER_FRANKENPHP_SHA256 = [
 const SERVER_ADMIN = 'admin';
 const SERVER_DEPLOY = 'deploy';
 
+/** How many releases a deploy keeps, the live one included, and how many nightly backups `peirce backup` keeps. */
+const SERVER_KEEP_RELEASES = 5;
+const SERVER_KEEP_BACKUPS = 14;
+
 /** The public keys accepted by server_public_key(). */
 const SERVER_KEY_TYPES = [
     'ssh-ed25519', 'sk-ssh-ed25519@openssh.com', 'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp521',
@@ -28,7 +32,7 @@ const SERVER_KEY_TYPES = [
 /**
  * The server paths of the application $app.
  *
- * @return array{root: string, releases: string, current: string, shared: string, backups: string, database: string, etc: string, env: string, state: string, unit: string, service: string}
+ * @return array{root: string, releases: string, current: string, shared: string, backups: string, database: string, etc: string, env: string, state: string, unit: string, service: string, backup_unit: string, backup_timer: string}
  */
 function server_paths(string $app): array
 {
@@ -44,6 +48,8 @@ function server_paths(string $app): array
         'state' => "/var/lib/$app",
         'unit' => "/etc/systemd/system/$app.service",
         'service' => "$app.service",
+        'backup_unit' => "/etc/systemd/system/$app-backup.service",
+        'backup_timer' => "/etc/systemd/system/$app-backup.timer",
     ];
 }
 
@@ -153,6 +159,52 @@ function server_unit(string $app): string
         UNIT;
 }
 
+/**
+ * The nightly backup (D43): `peirce backup` of the live release, as the application's user, at 03:00 UTC give or take
+ * half an hour, and at boot if the server was off at that time. Skipped until the first deploy.
+ */
+function server_backup_units(string $app): array
+{
+    $paths = server_paths($app);
+    $service = <<<UNIT
+        # Written by peirce harden (D43): the next run overwrites it.
+        [Unit]
+        Description=$app backup
+        ConditionPathExists={$paths['current']}
+
+        [Service]
+        Type=oneshot
+        User=$app
+        Group=$app
+        WorkingDirectory={$paths['current']}
+        ExecStart=/usr/local/bin/frankenphp php-cli peirce backup
+        Environment=DB_PATH={$paths['database']}
+        NoNewPrivileges=true
+        ProtectSystem=strict
+        ReadWritePaths={$paths['shared']}
+        ProtectHome=true
+        PrivateTmp=true
+        PrivateDevices=true
+        PrivateNetwork=true
+
+        UNIT;
+    $timer = <<<UNIT
+        # Written by peirce harden (D43): the next run overwrites it.
+        [Unit]
+        Description=$app nightly backup
+
+        [Timer]
+        OnCalendar=*-*-* 03:00:00 UTC
+        RandomizedDelaySec=30min
+        Persistent=true
+
+        [Install]
+        WantedBy=timers.target
+
+        UNIT;
+    return ['service' => $service, 'timer' => $timer];
+}
+
 /** The firewall: incoming traffic dropped except SSH, HTTP, HTTPS and HTTP/3, ICMP and the replies to our own. */
 function server_nftables(): string
 {
@@ -253,12 +305,17 @@ function server_harden_script(string $app, string $key): string
             "APT::Periodic::Update-Package-Lists \"1\";\nAPT::Periodic::Unattended-Upgrade \"1\";\n"),
         '{{FILE_SUDOERS}}' => $file('/etc/sudoers.d/peirce', '0440', 'root:root', server_sudoers($app), 'visudo -cqf'),
         '{{FILE_UNIT}}' => $file($paths['unit'], '0644', 'root:root', server_unit($app)),
+        '{{FILE_BACKUP_UNIT}}' => $file($paths['backup_unit'], '0644', 'root:root', server_backup_units($app)['service']),
+        '{{FILE_BACKUP_TIMER}}' => $file($paths['backup_timer'], '0644', 'root:root', server_backup_units($app)['timer']),
         '{{FILE_NFTABLES}}' => $file('/etc/nftables.conf', '0755', 'root:root', server_nftables(), 'nft -c -f'),
         '{{FILE_SSHD}}' => $file('/etc/ssh/sshd_config.d/00-peirce.conf', '0644', 'root:root', server_sshd()),
     ];
     return strtr(<<<'BASH'
         #!/bin/bash
         # peirce harden (D43): prepares a Debian 13 server for {{APP}}. Safe to run again.
+        # Read whole as a function before it runs, with nothing on standard input: it comes through ssh's standard input,
+        # which a command could otherwise read the rest of the script from.
+        main() {
         set -euo pipefail
         export DEBIAN_FRONTEND=noninteractive
 
@@ -329,10 +386,13 @@ function server_harden_script(string $app, string $key): string
             rm -f "$tmp"
         fi
 
-        step 'The {{SERVICE}} service'
+        step 'The {{SERVICE}} service and the nightly backup'
         {{FILE_UNIT}}
+        {{FILE_BACKUP_UNIT}}
+        {{FILE_BACKUP_TIMER}}
         systemctl daemon-reload
         systemctl enable {{SERVICE}}
+        systemctl enable --now {{APP}}-backup.timer
         # Started by the first deploy; restarted here when a release is already live, for a new FrankenPHP or unit.
         if [ -e {{CURRENT}} ]; then
             systemctl restart {{SERVICE}}
@@ -352,6 +412,196 @@ function server_harden_script(string $app, string $key): string
         step 'Done'
         echo 'From now on connect as {{ADMIN}} (sudo) or {{DEPLOY}}: root and passwords are off.'
         [ ! -e /var/run/reboot-required ] || echo 'The updates need a reboot: sudo reboot'
+        }
+        main < /dev/null
 
         BASH, $values);
+}
+
+/**
+ * What is wrong with the production environment $vars (the variables of .env.production), or null. APP_DOMAIN is
+ * required and APP_URL must be its https address; DB_PATH belongs to the server (server_env_file() sets it); every
+ * value must fit in single quotes, which systemd and config_env_parse() both read literally.
+ *
+ * @param array<string, string> $vars
+ */
+function server_env_problem(array $vars): ?string
+{
+    $domain = $vars['APP_DOMAIN'] ?? '';
+    $unquotable = array_keys(array_filter($vars, static fn (string $value): bool => preg_match("/['\\x00-\\x1F\\x7F]/", $value) === 1));
+    return match (true) {
+        preg_match('/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/D', $domain) !== 1 || !str_contains($domain, '.') =>
+            'APP_DOMAIN must be the site\'s domain, e.g. example.com.',
+        ($vars['APP_URL'] ?? '') !== "https://$domain" => "APP_URL must be https://$domain.",
+        isset($vars['APP_ENV']) && $vars['APP_ENV'] !== 'production' => 'APP_ENV must be production, or not set.',
+        isset($vars['DB_PATH']) => 'DB_PATH is set by the server: remove it.',
+        $unquotable !== [] => implode(', ', $unquotable) . ': a value cannot contain single quotes or control characters.',
+        default => null,
+    };
+}
+
+/**
+ * The /etc/<app>/env written by a deploy: the variables of .env.production, each in single quotes, and DB_PATH.
+ *
+ * @param array<string, string> $vars
+ */
+function server_env_file(array $vars, string $app): string
+{
+    $problem = server_env_problem($vars);
+    if ($problem !== null) {
+        throw new InvalidArgumentException($problem);
+    }
+    $lines = array_map(static fn (string $name, string $value): string => "$name='$value'", array_keys($vars), $vars);
+    return "# Written by peirce deploy from .env.production (D43): the next deploy overwrites it.\n"
+        . implode("\n", $lines) . "\nDB_PATH='" . server_paths($app)['database'] . "'\n";
+}
+
+/** The name of the release of $commit deployed at $time: sorting the names sorts the releases by time. */
+function server_release_id(int $time, string $commit): string
+{
+    if (preg_match('/^[0-9a-f]{40}$/D', $commit) !== 1) {
+        throw new InvalidArgumentException('Not a commit hash.');
+    }
+    return gmdate('Ymd\THis\Z', $time) . '-' . substr($commit, 0, 12);
+}
+
+/** The ssh command that runs $command on $host as $user. */
+function server_ssh(string $user, string $host, string $command): array
+{
+    return ['ssh', '-l', $user, '--', $host, $command];
+}
+
+/** The remote command that extracts the release tar read from standard input into a new release directory. */
+function server_extract_command(array $paths, string $release): string
+{
+    $dir = $paths['releases'] . '/' . $release;
+    return 'mkdir -- ' . escapeshellarg($dir) . ' && tar -x -C ' . escapeshellarg($dir);
+}
+
+/**
+ * The functions the deploy and rollback scripts share: put a release live (link and restart), and wait for the site
+ * to answer, from the server itself, for up to a minute (the first deploy waits for its certificate).
+ */
+function server_script_prelude(array $paths, string $domain): string
+{
+    return strtr(<<<'BASH'
+        #!/bin/bash
+        # Read whole as a function before it runs, with nothing on standard input (see server_harden_script()).
+        main() {
+        set -euo pipefail
+
+        step() { printf '\n==> %s\n' "$1"; }
+        fail() { printf 'peirce: %s\n' "$1" >&2; exit 1; }
+        live() {
+            ln -sfn "$1" {{ROOT}}/.current.new
+            mv -T {{ROOT}}/.current.new {{CURRENT}}
+            sudo -n /usr/bin/systemctl restart {{SERVICE}}
+        }
+        answers() {
+            for _ in $(seq 30); do
+                if curl -fsS -o /dev/null -k --max-time 5 --resolve '{{DOMAIN}}:443:127.0.0.1' 'https://{{DOMAIN}}/'; then
+                    return 0
+                fi
+                sleep 2
+            done
+            return 1
+        }
+
+        BASH, [
+        '{{ROOT}}' => $paths['root'],
+        '{{CURRENT}}' => $paths['current'],
+        '{{SERVICE}}' => $paths['service'],
+        '{{DOMAIN}}' => $domain,
+    ]);
+}
+
+/**
+ * The deploy (D43), run as the deploy account once the release is extracted: the production environment, a backup,
+ * migrations and seeds as the application's user, then the release goes live and must answer; if it does not, the
+ * previous one goes back live. Releases beyond SERVER_KEEP_RELEASES are removed, the live one never. A release that
+ * never went live is removed when the script stops.
+ */
+function server_deploy_script(array $paths, string $app, string $release, string $envFile, string $domain): string
+{
+    if (preg_match('/^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}$/D', $release) !== 1 || str_contains($envFile, "\nPEIRCE_EOF\n")) {
+        throw new InvalidArgumentException('Invalid release name or environment.');
+    }
+    $cli = "sudo -n -u $app /usr/local/bin/frankenphp php-cli peirce";
+    return server_script_prelude($paths, $domain) . strtr(<<<'BASH'
+        release={{RELEASES}}/{{RELEASE}}
+        previous=$(readlink {{CURRENT}} || true)
+        went_live=
+        forget() { [ -n "$went_live" ] || rm -rf -- "$release"; }
+        trap forget EXIT
+        cd "$release"
+
+        step 'Production environment'
+        sudo -n /usr/bin/tee {{ENV}} > /dev/null <<'PEIRCE_EOF'
+        {{ENV_FILE}}PEIRCE_EOF
+        ln -sfn {{ENV}} .env
+
+        step 'Backup'
+        {{CLI}} backup
+        step 'Migrations'
+        {{CLI}} migrate
+        step 'Seeds'
+        {{CLI}} seed
+
+        step 'Release {{RELEASE}}'
+        live "$release"
+        went_live=1
+        if ! answers; then
+            if [ -n "$previous" ]; then
+                live "$previous"
+                fail "https://{{DOMAIN}}/ does not answer: $(basename "$previous") is live again. See peirce logs."
+            fi
+            fail 'https://{{DOMAIN}}/ does not answer. See peirce logs.'
+        fi
+        echo 'https://{{DOMAIN}}/ answers.'
+
+        ls -1 {{RELEASES}} | sort | head -n -{{KEEP}} | while read -r old; do
+            [ "{{RELEASES}}/$old" = "$(readlink {{CURRENT}})" ] || rm -rf -- "{{RELEASES}}/$old"
+        done
+        }
+        main < /dev/null
+
+        BASH, [
+        '{{RELEASES}}' => $paths['releases'],
+        '{{RELEASE}}' => $release,
+        '{{CURRENT}}' => $paths['current'],
+        '{{ENV}}' => $paths['env'],
+        '{{ENV_FILE}}' => $envFile,
+        '{{CLI}}' => $cli,
+        '{{DOMAIN}}' => $domain,
+        '{{KEEP}}' => (string) SERVER_KEEP_RELEASES,
+    ]);
+}
+
+/**
+ * `peirce rollback` (D43): the release before the live one goes back live. Code only: the database stays as the last
+ * migrations left it, which is why migrations are written compatible with the previous code.
+ */
+function server_rollback_script(array $paths, string $domain): string
+{
+    return server_script_prelude($paths, $domain) . strtr(<<<'BASH'
+        current=$(readlink {{CURRENT}}) || fail 'nothing is deployed yet.'
+        target=
+        for release in $(ls -1 {{RELEASES}} | sort); do
+            [ "{{RELEASES}}/$release" = "$current" ] && break
+            target=$release
+        done
+        [ -n "$target" ] || fail 'there is no release before the live one.'
+
+        step "Release $target"
+        live "{{RELEASES}}/$target"
+        answers || fail "https://{{DOMAIN}}/ does not answer with $target either. See peirce logs."
+        echo "https://{{DOMAIN}}/ answers. The database is as the last deploy left it."
+        }
+        main < /dev/null
+
+        BASH, [
+        '{{RELEASES}}' => $paths['releases'],
+        '{{CURRENT}}' => $paths['current'],
+        '{{DOMAIN}}' => $domain,
+    ]);
 }

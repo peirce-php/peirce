@@ -127,7 +127,8 @@ when it is missing, with the development values (`APP_ENV`, `APP_URL`, `MAIL_URL
 `ADMIN_EMAIL`). `./peirce` reads it at the start of every command except `test`, and passes it to the processes it
 starts (FrankenPHP, Tailwind, Mailpit); a variable already set in the environment wins over the file. It is never
 committed (`.gitignore`) and never read by requests on their own: `frankenphp run` without `peirce dev` does not see
-it. In production the variables are the real ones of the server.
+it. In production the variables are the real ones of the server: you write them in `.env.production`, which
+`peirce deploy` installs as the service's environment (see [Production](production.md)).
 
 ```sh
 # .env — NAME=value per line, # comments, values optionally quoted

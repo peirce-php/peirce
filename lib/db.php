@@ -147,3 +147,15 @@ function db_transaction(callable $fn, ?PDO $pdo = null): mixed
         throw $e;
     }
 }
+
+/**
+ * Copies the database into the new file $file, consistently even while other processes write to it (`VACUUM INTO`):
+ * the copy is also compacted. $file must not exist.
+ */
+function db_backup(string $file, ?PDO $pdo = null): void
+{
+    if (file_exists($file)) {
+        throw new RuntimeException("The backup file already exists: $file");
+    }
+    db_run('VACUUM INTO ?', [$file], $pdo);
+}

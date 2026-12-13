@@ -660,6 +660,18 @@ Decisions for v0.1.0; the commands are written one at a time, each with its test
 - **The script is generated, not kept in a file**: `lib/server.php` writes it from pure functions (the service, the
   firewall, the SSH and sudo rules), which the tests check with the same tools the server uses (`bash -n`,
   `visudo -c`, `nft -c` in a network namespace, `systemd-analyze verify`); `--print` shows it before it runs.
+- **How the scripts reach the server**: each is sent on ssh's standard input to `bash -s`, wrapped in a function
+  that runs with `< /dev/null`. Otherwise bash reads the script as it goes, and the first command that reads standard
+  input (FrankenPHP, apt, sudo) swallows the rest of it: the script would end early with exit code 0. The deploy and
+  rollback scripts are tested by running them on a fake server, a temporary directory with stand-ins for sudo, curl
+  and sleep, which is how that case was caught.
+- **The production environment on the server** is written as `NAME='value'`: systemd and config_env_parse() both read
+  single quotes literally (`$`, `#` and backslashes included), so the service and the CLI see the same values. A value
+  with a single quote is refused rather than escaped. `DB_PATH` is the server's, written by the deploy, never in
+  `.env.production`. The release's `.env` links to `/etc/<app>/env`, so `peirce migrate` there reads it like any `.env`.
+- **Releases are named `<UTC time>-<commit>`** (`20261213T090500Z-1a2b3c4d5e6f`): sorting the names sorts the
+  releases, which is how the deploy keeps the last 5 and the rollback finds the previous one. The site is checked from
+  the server (`curl --resolve` to 127.0.0.1), so a DNS or network problem on the way is not taken for a broken release.
 - **What is deployed is what is committed**: `git archive` of HEAD plus the minified CSS built locally (the server
   needs no Tailwind), sent as a tar stream over SSH, without rsync. A dirty working tree stops the deploy.
 - **Deploy sequence**: extract into a new release and link `shared/`; back up the database (`peirce backup`, at every

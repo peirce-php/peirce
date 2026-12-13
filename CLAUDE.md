@@ -40,6 +40,7 @@ mailpit                                                        # catches emails 
 frankenphp php-cli script.php                                  # run PHP from the CLI
 ./peirce test [path…]                                          # tests (D16)
 ./peirce harden root@host                                      # prepare a Debian 13 server (D43); later as admin@host
+./peirce deploy                                                # deploy HEAD with .env.production (D43); rollback, logs, backup
 ```
 
 `Caddyfile.dev` and the production `Caddyfile` import the same rules from `Caddyfile.common` (compression, cache,

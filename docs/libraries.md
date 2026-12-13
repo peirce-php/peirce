@@ -560,6 +560,15 @@ $postId = db_transaction(static function (PDO $tx) use ($title, $tags): int {
 });
 ```
 
+### `db_backup(string $file, ?PDO $pdo = null): void`
+
+Copies the database into the new file `$file` with `VACUUM INTO`: the copy is consistent even while other processes
+write, and compacted. Throws if `$file` exists. `peirce backup` uses it (see [CLI](cli.md#peirce-backup)).
+
+```php
+db_backup('/srv/myblog/shared/backups/myblog-20261213T030000Z.sqlite');
+```
+
 ### `db_query(string $sql, array $params = [], ?PDO $pdo = null): PDOStatement`
 
 Prepares and executes a query with typed binding; the functions above are built on it.
