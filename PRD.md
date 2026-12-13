@@ -64,7 +64,7 @@ A single tool, usable from the terminal and from CI/CD, in the style of Kamal bu
 It is written in PHP, runs with `frankenphp php-cli` and uses the framework itself (bootstrap and libraries):
 
 - creating a new project (`peirce new myblog`: the project name gives the database its name, `myblog.sqlite`),
-  with the core only or with a set of modules: `--auth`, `--dashboard` (+ auth), `--blog` (+ dashboard and auth), see D18;
+  with the core only or with modules and everything they require: `--with blog` (+ dashboard and auth), see D38;
 - development environment (`peirce dev`): starts FrankenPHP with the development Caddyfile, Tailwind in watch mode and Mailpit,
   which regenerates `public/css/style.css`; FrankenPHP's hot reload must keep working;
 - automated tests (`peirce test`);

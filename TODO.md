@@ -86,7 +86,7 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 ## Documentation (D15)
 
 - [x] Set up `docs/` for GitHub Pages with Jekyll (`_config.yml`, `index.md`)
-- [ ] Philosophy and principles
+- [x] Philosophy and principles (`docs/philosophy.md`)
 - [x] Project structure and the front controller / modules / pages contract
 - [ ] Reference of the `lib/` functions (written together with each library; done: config, log, errors, http, db, sess, security, validate, flash, ratelimit, view, mail, migrate, seed, test)
 - [x] auth, dashboard, blog modules (`docs/modules.md`)

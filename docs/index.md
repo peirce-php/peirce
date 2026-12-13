@@ -3,12 +3,13 @@
 A minimal, opinionated PHP framework: no Composer, no classes, just functions and modern PHP 8.6.
 Stack: FrankenPHP, SQLite, Tailwind 4, htmx 4.
 
-Development requirements (FrankenPHP, Tailwind CLI, Mailpit) are in the [README](../README.md).
+Development requirements (FrankenPHP, Tailwind CLI, Mailpit) are in the [README](https://github.com/peirce-php/peirce#readme).
 
 > The documentation grows with the code: every part that is implemented is documented here (D15).
 
 ## Contents
 
+- [Philosophy and principles](philosophy.md): why Peirce is the way it is, and when it is not the right choice
 - [Structure](structure.md): directories, bootstrap, request lifecycle, contract with pages
 - [Libraries](libraries.md): reference of the `lib/` functions
 - [Modules](modules.md): how modules are made and loaded, reference of their functions
