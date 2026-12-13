@@ -100,6 +100,14 @@ Nothing to seed.
 
 `peirce dev` does not run the seeds. See [Seeds](seeds.md).
 
+### `peirce harden [user@]host [--key file] [--print]`
+
+Prepares a Debian 13 server for the application, over SSH as root: updates, accounts, FrankenPHP, the systemd service,
+firewall, SSH by key only. The first time `root@host`, later `host` (the `admin` account, with sudo). `--key` gives
+the public key to install (default: the first of `~/.ssh/id_ed25519.pub`, `id_ecdsa.pub`, `id_rsa.pub`); `--print`
+writes the script instead of running it. It can run again. Exit code: the script's, `2` for wrong arguments or no key.
+See [Production](production.md).
+
 ### `peirce test [path…]`
 
 Runs the tests. With no arguments it runs every `*_test.php` file under `tests/`.

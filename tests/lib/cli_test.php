@@ -83,6 +83,32 @@ $devEnd = static function (array $run): array {
     return ['code' => $code, 'stdout' => $stdout, 'stderr' => $stderr, 'alive' => $alive];
 };
 
+/**
+ * Runs `peirce harden` with a home directory holding $keys in .ssh/ (file name => content); "{home}" in $args is that
+ * directory.
+ *
+ * @param list<string> $args
+ * @param array<string, string> $keys
+ * @return array{code: int, stdout: string, stderr: string}
+ */
+$harden = static function (array $args, array $keys): array {
+    $home = sys_get_temp_dir() . '/peirce-test-home-' . bin2hex(random_bytes(4));
+    mkdir("$home/.ssh", 0700, true);
+    try {
+        foreach ($keys as $name => $content) {
+            file_put_contents("$home/.ssh/$name", $content);
+        }
+        $args = array_map(static fn (string $arg): string => str_replace('{home}', $home, $arg), $args);
+        return test_php(
+            "require 'bootstrap.php'; require 'lib/migrate.php'; require 'lib/seed.php'; require 'lib/server.php'; require 'lib/cli.php';\n"
+            . 'exit(cli_main(' . var_export(['peirce', 'harden', ...$args], true) . ', getcwd()));',
+            ['HOME' => $home],
+        );
+    } finally {
+        test_remove_dir($home);
+    }
+};
+
 return [
     'with no command it shows the help' => static function () use ($peirce): void {
         $run = $peirce();
@@ -190,6 +216,40 @@ return [
         test_assert_contains('[php] started, MAIL_URL=smtp://localhost:1025', $end['stdout']);
         test_assert_contains('[css] started, MAIL_URL=smtp://localhost:1025', $end['stdout']);
         test_assert_same([], $end['alive'], 'no process left behind');
+    },
+
+    'harden needs a server, and refuses what is not one' => static function () use ($harden): void {
+        foreach ([[], ['--print'], ['-oProxyCommand=x'], ['example.com', 'other.com'], ['example.com', '--key'], ['bad host']] as $args) {
+            $result = $harden($args, ['id_ed25519.pub' => 'ssh-ed25519 AAAA me@laptop']);
+            test_assert_same(2, $result['code'], implode(' ', $args));
+            test_assert_contains('Usage: peirce harden', $result['stderr']);
+            test_assert_same('', $result['stdout']);
+        }
+    },
+
+    'harden needs a public key: from --key, or the first one in ~/.ssh' => static function () use ($harden): void {
+        $none = $harden(['example.com'], []);
+        test_assert_same(2, $none['code']);
+        test_assert_contains('ssh-keygen -t ed25519', $none['stderr']);
+
+        $found = $harden(['example.com', '--print'], ['id_rsa.pub' => 'ssh-rsa AAAArsa', 'id_ed25519.pub' => 'ssh-ed25519 AAAAed me@laptop']);
+        test_assert_same(0, $found['code'], $found['stderr']);
+        test_assert_contains("grep -qxF 'ssh-ed25519 AAAAed'", $found['stdout'], 'ed25519 first, without the comment');
+
+        $given = $harden(['example.com', '--key', '{home}/.ssh/other.pub', '--print'], ['other.pub' => 'ssh-rsa AAAArsa']);
+        test_assert_same(0, $given['code'], $given['stderr']);
+        test_assert_contains("grep -qxF 'ssh-rsa AAAArsa'", $given['stdout']);
+
+        $private = $harden(['example.com', '--key', '{home}/.ssh/id_ed25519', '--print'], ['id_ed25519' => "-----BEGIN OPENSSH PRIVATE KEY-----\n"]);
+        test_assert_same(2, $private['code']);
+        test_assert_contains('is not an SSH public key', $private['stderr']);
+        test_assert_true(!str_contains($private['stderr'] . $private['stdout'], 'BEGIN OPENSSH'), 'the private key is never printed');
+    },
+
+    'harden --print writes the script for this project without connecting' => static function () use ($harden): void {
+        $result = $harden(['root@203.0.113.5', '--print'], ['id_ed25519.pub' => 'ssh-ed25519 AAAA']);
+        test_assert_same(0, $result['code'], $result['stderr']);
+        test_assert_same(server_harden_script(PEIRCE_APP, 'ssh-ed25519 AAAA'), $result['stdout']);
     },
 
     'when a process stops the others are stopped too, with exit code 1' => static function () use ($devRun, $devEnd): void {

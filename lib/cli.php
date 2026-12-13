@@ -40,6 +40,7 @@ function cli_main(array $argv, string $root, ?string $cwd = null): int
         'migrate' => cli_migrate($root),
         'seed' => cli_seed($root),
         'dev' => cli_dev($root),
+        'harden' => cli_harden($args, (string) getenv('HOME')),
         'help', '--help', '-h' => cli_help(),
         default => cli_unknown($command),
     };
@@ -99,6 +100,8 @@ function cli_help(): int
         Commands:
           new <name> [--with module,…]  create a project in ./<name>, with the modules and those they require
           dev            development environment: FrankenPHP, Tailwind in watch mode and Mailpit
+          harden [user@]host [--key file] [--print]
+                         prepare a Debian 13 server (first time as root@host, then as admin)
           migrate        apply the pending database migrations (database: DB_PATH)
           seed           run the seeds not run yet (*.dev.php ones only with APP_ENV=development)
           test [path…]   run the tests (default: tests/); accepts directories and files
@@ -126,6 +129,76 @@ function cli_test(array $args, string $root): int
     $exitCode = test_exit_code($results);
     fwrite($exitCode === 0 ? STDOUT : STDERR, test_report($results, $root));
     return $exitCode;
+}
+
+/** The public keys `peirce harden` looks for in ~/.ssh when --key is not given, in this order. */
+const CLI_HARDEN_KEYS = ['id_ed25519.pub', 'id_ecdsa.pub', 'id_rsa.pub'];
+
+/**
+ * `peirce harden [user@]host [--key file] [--print]`: runs server_harden_script() as root on the server over SSH (D43).
+ * The first time as root@host, then as admin (the default user). The key is the developer's public key, given or
+ * found in $home/.ssh. --print writes the script instead of running it.
+ *
+ * @param list<string> $args
+ */
+function cli_harden(array $args, string $home): int
+{
+    $options = cli_harden_args($args, $home);
+    if (is_string($options)) {
+        fwrite(STDERR, $options . PHP_EOL . 'Usage: peirce harden [user@]host [--key public-key-file] [--print]' . PHP_EOL);
+        return 2;
+    }
+    $problem = server_app_problem(PEIRCE_APP);
+    if ($problem !== null) {
+        fwrite(STDERR, $problem . PHP_EOL);
+        return 2;
+    }
+    $script = server_harden_script(PEIRCE_APP, $options['key']);
+    if ($options['print']) {
+        fwrite(STDOUT, $script);
+        return 0;
+    }
+    $process = proc_open(server_ssh_command($options['user'], $options['host']), [0 => ['pipe', 'r'], 1 => STDOUT, 2 => STDERR], $pipes);
+    fwrite($pipes[0], $script);
+    fclose($pipes[0]);
+    return proc_close($process);
+}
+
+/**
+ * The options of `peirce harden`, or the message that explains what is wrong with them.
+ *
+ * @param list<string> $args
+ * @return array{user: string, host: string, key: string, print: bool}|string
+ */
+function cli_harden_args(array $args, string $home): array|string
+{
+    $target = null;
+    $keyFile = null;
+    $print = false;
+    for ($i = 0; $i < count($args); $i++) {
+        match (true) {
+            $args[$i] === '--print' => $print = true,
+            $args[$i] === '--key' && isset($args[$i + 1]) => $keyFile = $args[++$i],
+            $target === null && !str_starts_with($args[$i], '-') => $target = $args[$i],
+            default => $target = '',
+        };
+    }
+    $parsed = server_target((string) $target);
+    if ($target === null || $target === '' || $parsed === null) {
+        return $target === null ? 'Which server?' : 'Invalid arguments.';
+    }
+    if ($keyFile === null) {
+        $found = array_filter(array_map(static fn (string $name): string => "$home/.ssh/$name", CLI_HARDEN_KEYS), is_file(...));
+        if ($found === []) {
+            return "No public key in $home/.ssh (" . implode(', ', CLI_HARDEN_KEYS) . '): create one with ssh-keygen -t ed25519, or give it with --key.';
+        }
+        $keyFile = reset($found);
+    }
+    $key = is_file($keyFile) ? server_public_key((string) file_get_contents($keyFile)) : null;
+    if ($key === null) {
+        return "$keyFile is not an SSH public key.";
+    }
+    return [...$parsed, 'key' => $key, 'print' => $print];
 }
 
 /**

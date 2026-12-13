@@ -39,6 +39,7 @@ tailwindcss -i ./input.css -o ./public/css/style.css --minify  # production CSS
 mailpit                                                        # catches emails in development: MAIL_URL=smtp://localhost:1025, UI on :8025
 frankenphp php-cli script.php                                  # run PHP from the CLI
 ./peirce test [path…]                                          # tests (D16)
+./peirce harden root@host                                      # prepare a Debian 13 server (D43); later as admin@host
 ```
 
 `Caddyfile.dev` and the production `Caddyfile` import the same rules from `Caddyfile.common` (compression, cache,

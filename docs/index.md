@@ -16,4 +16,5 @@ Development requirements (FrankenPHP, Tailwind CLI, Mailpit) are in the [README]
 - [Migrations](migrations.md): how the database schema evolves
 - [Seeds](seeds.md): data every installation needs, the first administrator, demo content
 - [Project CLI](cli.md): the `peirce` command
+- [Production](production.md): the server, how it is prepared and laid out
 - [Tests](test.md): how to write and run them, reference of `lib/test.php`

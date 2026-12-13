@@ -12,6 +12,7 @@ if (PHP_SAPI !== 'cli') {
 require __DIR__ . '/bootstrap.php';
 require __DIR__ . '/lib/migrate.php';
 require __DIR__ . '/lib/seed.php';
+require __DIR__ . '/lib/server.php';
 require __DIR__ . '/lib/test.php';
 require __DIR__ . '/lib/cli.php';
 

@@ -648,10 +648,18 @@ Decisions for v0.1.0; the commands are written one at a time, each with its test
   `Caddyfile.dev` and the production `Caddyfile` (application files), so development stays aligned with production
   (D13). Production adds the real domain with automatic HTTPS, HSTS and the `www` redirect, and has no hot reload or
   Mercure.
-- **`peirce harden <host>`**, run once as root over SSH and safe to run again: updates and `unattended-upgrades`, a
-  deploy user with the developer's SSH key, SSH by key only and no root login, nftables with only 22, 80, 443 and
+- **`peirce harden [user@]host`**, run as root over SSH and safe to run again: updates and `unattended-upgrades`,
+  two accounts with the developer's SSH key, SSH by key only and no root login, nftables with only 22, 80, 443 and
   443/udp (HTTP/3) open, UTC, then FrankenPHP, the application's user, directories and systemd service. The SSH port is
   not moved (obscurity is not security) and there is no fail2ban, since passwords are off.
+- **Two accounts, so a CI key is not root**: closing root login and being safe to run again collide, since the second
+  run cannot log in as root. So `admin` is the developer's account, with sudo, and every run after the first one
+  connects as `admin`; `deploy` is used by deploys, local and from CI, and sudoers lets it do only what a deploy needs:
+  write `/etc/<app>/env`, restart the service, run FrankenPHP as the application's user. Root's login by key only
+  (Debian's default) was the alternative with one account fewer, but keeps root reachable from the network.
+- **The script is generated, not kept in a file**: `lib/server.php` writes it from pure functions (the service, the
+  firewall, the SSH and sudo rules), which the tests check with the same tools the server uses (`bash -n`,
+  `visudo -c`, `nft -c` in a network namespace, `systemd-analyze verify`); `--print` shows it before it runs.
 - **What is deployed is what is committed**: `git archive` of HEAD plus the minified CSS built locally (the server
   needs no Tailwind), sent as a tar stream over SSH, without rsync. A dirty working tree stops the deploy.
 - **Deploy sequence**: extract into a new release and link `shared/`; back up the database (`peirce backup`, at every
