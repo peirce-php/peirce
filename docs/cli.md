@@ -31,7 +31,7 @@ https://localhost:8443 · emails on http://localhost:8025 · Ctrl+C to stop
 
 Every line of output is prefixed with the name of its process. If `MAIL_URL` is not set, the processes get
 `smtp://localhost:1025` (or `log://` without Mailpit); if `MAIL_FROM` is not set, `noreply@peirce.test`;
-if `APP_URL` is not set, `https://localhost:8443`.
+if `APP_URL` is not set, `https://localhost:8443`; if `APP_ENV` is not set, `development` (D31).
 Without the Tailwind CLI it exits with `1`; without Mailpit it warns and goes on. The requirements are in the README.
 
 Ctrl+C stops everything: the terminal sends it to every process. If one of them stops on its own (for example

@@ -23,6 +23,15 @@ $key = config_get('APP_KEY'); // required
 
 Project root (the directory that contains `bootstrap.php`).
 
+### `config_is_development(): bool`
+
+`true` only with `APP_ENV=development` (which `peirce dev` sets). Without `APP_ENV` the environment is production, so a
+forgotten variable never exposes development pages; any value other than `development` or `production` throws.
+
+```php
+if (config_is_development()) { /* the styleguide, debugging aids… */ }
+```
+
 ### `config_modules(array $modules): array`
 
 Returns `$modules` (the `PEIRCE_MODULES` list) after checking it: each name is lowercase letters, digits and dashes,

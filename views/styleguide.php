@@ -7,8 +7,15 @@ $g_description = 'Every semantic HTML element, styled by default without classes
 ?>
 <hgroup>
     <h1>Styleguide</h1>
-    <p>Every semantic element styled by default, without classes.</p>
+    <p>Every semantic element styled by default, without classes. Development only (D31).</p>
 </hgroup>
+
+<section>
+    <h2>htmx</h2>
+    <p>A partial request: the server sends only the fragment of <code>/htmx</code>, without the layout.</p>
+    <button hx-get="/htmx" hx-target="#htmx-demo">Load a fragment</button>
+    <output id="htmx-demo"></output>
+</section>
 
 <fieldset>
     <legend>Theme</legend>

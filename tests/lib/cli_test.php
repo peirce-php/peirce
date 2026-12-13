@@ -124,7 +124,7 @@ return [
             'mail' => ['/bin/mailpit', '--listen', '127.0.0.1:8025', '--smtp', '127.0.0.1:1025'],
         ], $plan['processes']);
         test_assert_same(
-            ['MAIL_URL' => 'smtp://localhost:1025', 'MAIL_FROM' => 'noreply@peirce.test', 'APP_URL' => 'https://localhost:8443'],
+            ['MAIL_URL' => 'smtp://localhost:1025', 'MAIL_FROM' => 'noreply@peirce.test', 'APP_URL' => 'https://localhost:8443', 'APP_ENV' => 'development'],
             $plan['env'],
         );
         test_assert_same([], $plan['notices']);
@@ -139,7 +139,7 @@ return [
 
     'dev keeps the mail and URL configuration of the environment' => static function (): void {
         $plan = cli_dev_plan('/app', '/bin/frankenphp', ['tailwindcss' => '/bin/tailwindcss', 'mailpit' => '/bin/mailpit'],
-            ['MAIL_URL' => 'smtp://localhost:2525', 'MAIL_FROM' => 'me@example.com', 'APP_URL' => 'https://dev.example']);
+            ['MAIL_URL' => 'smtp://localhost:2525', 'MAIL_FROM' => 'me@example.com', 'APP_URL' => 'https://dev.example', 'APP_ENV' => 'production']);
         test_assert_same([], $plan['env']);
     },
 

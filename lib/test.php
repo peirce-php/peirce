@@ -265,6 +265,8 @@ function test_http_server(): array
         'PEIRCE_ADMIN' => 'off',
         'DB_PATH' => $db,
         'APP_URL' => "http://127.0.0.1:$port",
+        // Development, like Caddyfile.dev: the tests use the styleguide and the htmx demo. Production is tested with test_php().
+        'APP_ENV' => 'development',
         // Emails go to the log, where tests read them; breached passwords come from a fixture, not the network.
         'MAIL_URL' => 'log://',
         'MAIL_FROM' => 'noreply@peirce.test',

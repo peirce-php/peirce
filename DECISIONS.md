@@ -369,3 +369,17 @@ The module serving the request is available to pages and layouts as `$g_module` 
   CSRF header, hot reload) is written once. The account links (`auth_nav()`) are always in its header, created before
   the `<head>` so the CSRF header for htmx is on `<html>` from the first page.
 
+## D31 — Development pages only in development: `APP_ENV`
+
+The styleguide and the htmx demo are tools for whoever builds the site, not pages of the site. One variable says where
+the code runs: `APP_ENV`, `development` or `production`.
+
+- **Default production**: without `APP_ENV` the development pages do not exist (404), so a forgotten variable never
+  exposes them; a typo throws (`config_is_development()`).
+- `peirce dev` sets `APP_ENV=development` when the environment has no value, like `APP_URL` and the mail settings;
+  the test server runs in development too, and production is tested by running `public/index.php` with `APP_ENV=production`.
+- The front controller adds `/styleguide` and `/htmx` to the core pages only in development; the layout links the
+  styleguide only there. The htmx demo moves from the home page to the styleguide, so the home has nothing that breaks
+  in production.
+- Hot reload keeps its own switch (`FRANKENPHP_HOT_RELOAD`, D14): it is set by FrankenPHP, not by the application.
+

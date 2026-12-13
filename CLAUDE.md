@@ -125,7 +125,8 @@ If you change any of these variables, update this section and `docs/structure.md
 - Semantic HTML elements are already styled in `input.css` (`components` layer):
   write semantic HTML without classes and use Tailwind utilities only for exceptions.
 - Variants through attributes (`data-variant="secondary outline"`), not classes.
-- The `/styleguide` page shows every element: update it when you add styles.
+- The `/styleguide` page shows every element: update it when you add styles. It exists only in development
+  (`APP_ENV=development`, D31), like the `/htmx` demo.
 
 ## Quality requirements (for every change)
 

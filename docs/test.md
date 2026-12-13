@@ -72,7 +72,7 @@ with the same `Caddyfile.dev` used in development, on `http://127.0.0.1` and a f
 with database, log and Caddy's data in a temporary directory that is deleted when the run ends.
 This way the headers added by Caddy (CSP, cache, compression) are tested too.
 
-The server gets `APP_URL` set to its own address, `MAIL_URL=log://` (emails end up in its log, which
+The server runs in development (`APP_ENV=development`, so the styleguide is there), gets `APP_URL` set to its own address, `MAIL_URL=log://` (emails end up in its log, which
 `test_http_log_entries()` reads) and `AUTH_PWNED_URL` pointing to `tests/fixtures/pwned/`, a few Pwned Passwords
 ranges as files: no test depends on the network.
 

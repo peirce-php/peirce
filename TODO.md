@@ -26,6 +26,7 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] Routing on the path without query string (`parse_url(..., PHP_URL_PATH)`)
 - [x] Switch on the first segment, modules via `require` (no modules yet)
 - [x] Choose the layout from `HX-Request-Type` (htmx 4), not just `HX-Request`
+- [x] `/styleguide` and `/htmx` only in development (`APP_ENV`, D31)
 
 ## Libraries
 

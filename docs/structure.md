@@ -38,7 +38,8 @@ Both the front controller and the CLI use it, so it never assumes an HTTP reques
 5. It routes on the **first segment** of the path:
    - if it is the name of a module in `PEIRCE_MODULES`, that module's `index.php` receives the request
      (`/blog`, `/blog/…`), and `$g_module` holds its name (D29);
-   - core pages answer only to their exact path (`/about`, but not `/about/` or `/about/x`);
+   - otherwise core pages answer, only to their exact path (`/about`, but not `/about/` or `/about/x`):
+     `/` and `/about` always, `/styleguide` and `/htmx` only in development (D31);
    - anything else is a 404.
 6. The page's output becomes `$g_content`.
 7. For a partial htmx request only `$g_content` is sent, otherwise the layout that contains it.
@@ -81,6 +82,7 @@ All configuration comes from environment variables (see [`config_get()`](librari
 | Variable | Default | Use |
 |----------|---------|-----|
 | `APP_NAME` | `Peirce` | site name, at the end of every page title and in the layout |
+| `APP_ENV` | `production` | `development` shows the development pages (`/styleguide`, `/htmx`); `peirce dev` sets it, D31 |
 | `APP_URL` | (required for links in emails) | public address of the site, e.g. `https://example.com`: absolute links are built from it, never from the `Host` header |
 | `MAIL_URL` | (required to send) | mail server: `smtp://…`, `smtps://…` or `log://` (see [mail](libraries.md#mail)) |
 | `MAIL_FROM` | (required to send) | sender address of every email |

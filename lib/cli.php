@@ -111,7 +111,7 @@ function cli_dev_find(string $binary, string $path): ?string
 /**
  * What `peirce dev` runs: the commands by name and the environment they get on top of the current one.
  * Without Tailwind there is nothing to run (processes is empty); without Mailpit emails go to the log.
- * MAIL_URL, MAIL_FROM and APP_URL are set only if the environment does not already have them.
+ * MAIL_URL, MAIL_FROM, APP_URL and APP_ENV are set only if the environment does not already have them.
  *
  * @param array{tailwindcss: ?string, mailpit: ?string} $binaries
  * @param array<string, string> $env
@@ -143,6 +143,9 @@ function cli_dev_plan(string $root, string $frankenphp, array $binaries, array $
     }
     if (($env['APP_URL'] ?? '') === '') {
         $extra['APP_URL'] = 'https://localhost:8443';
+    }
+    if (($env['APP_ENV'] ?? '') === '') {
+        $extra['APP_ENV'] = 'development';
     }
     return ['processes' => $processes, 'env' => $extra, 'notices' => $notices];
 }

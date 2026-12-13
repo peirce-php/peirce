@@ -13,7 +13,9 @@ if (!isset($g_content)) {
         <nav>
             <a href="/">Home</a>
             <a href="/about" hx-boost>About</a>
+            <?php if (config_is_development()): /* development only, D31 */ ?>
             <a href="/styleguide">Styleguide</a>
+            <?php endif ?>
         </nav>
     </header>
 

@@ -50,3 +50,16 @@ function config_modules(array $modules): array
     return $modules;
 }
 
+/**
+ * true in development: APP_ENV=development, which `peirce dev` sets. Without APP_ENV the environment is production,
+ * so a forgotten variable never exposes development pages. Any other value is a mistake: it throws.
+ */
+function config_is_development(): bool
+{
+    return match (config_get('APP_ENV', 'production')) {
+        'development' => true,
+        'production' => false,
+        default => throw new UnexpectedValueException('APP_ENV must be "development" or "production"'),
+    };
+}
+

@@ -41,10 +41,16 @@ if (!csrf_request_valid($g_session, $_SERVER, $_POST)) {
         $g_page = match ($g_route) {
             '/' => 'home.php',
             '/about' => 'about.php',
-            '/styleguide' => 'styleguide.php',
-            '/htmx' => 'hello.php',
             default => null,
         };
+        // Development only (D31): the styleguide and the htmx demo are not part of the site.
+        if ($g_page === null && config_is_development()) {
+            $g_page = match ($g_route) {
+                '/styleguide' => 'styleguide.php',
+                '/htmx' => 'hello.php',
+                default => null,
+            };
+        }
         if ($g_page === null) {
             http_response_code(404);
             $g_page = '404.php';

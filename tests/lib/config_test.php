@@ -52,4 +52,12 @@ return [
     'config_modules refuses duplicates' => static function (): void {
         test_assert_throws(LogicException::class, static fn() => config_modules(['auth', 'auth']));
     },
+
+    'config_is_development: production unless APP_ENV says development' => static function (): void {
+        $check = static fn(string $value): array => test_php('require "bootstrap.php"; var_export(config_is_development());', ['APP_ENV' => $value]);
+        test_assert_same('false', $check('')['stdout'], 'missing: production');
+        test_assert_same('false', $check('production')['stdout']);
+        test_assert_same('true', $check('development')['stdout']);
+        test_assert_same(1, $check('dev')['code'], 'a typo throws');
+    },
 ];

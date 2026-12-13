@@ -24,6 +24,8 @@ This is the only list of modules (D24, D29):
   which does its own internal switch: `/blog` and `/blog/dashboard` both go to the blog module.
 
 Names are lowercase letters, digits and dashes, starting with a letter (`config_modules()` checks them at startup).
+The routing is decided per request: only URLs that start with a module's name go to the module, so `/` and the other
+core pages are always there. A module named like a core page (`about`) would take its URL: choose names that do not clash.
 The URL only selects an entry of the constant: the path that is required is built from the entry, never from the URL.
 Adding a module to a project means adding its name here; `peirce new` writes this line for the modules it copies (D18).
 

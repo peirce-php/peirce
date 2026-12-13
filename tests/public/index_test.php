@@ -213,4 +213,30 @@ return [
         test_assert_same(404, test_http('GET', '/modules/auth/login')['status']);
         test_assert_same(404, test_http('GET', '/lib/login')['status'], 'not a module');
     },
+
+    'in production the styleguide and the htmx demo do not exist, home and about do' => static function (): void {
+        // The test server runs in development: here public/index.php runs in a process with APP_ENV=production.
+        $status = static function (string $path): array {
+            $result = test_php(
+                // From the CLI http_response_code() is false until a page sets it: the implicit status is 200.
+                'register_shutdown_function(static function (): void { fwrite(STDERR, "status=" . (http_response_code() ?: 200)); });'
+                . ' $_SERVER["REQUEST_URI"] = ' . var_export($path, true) . '; $_SERVER["REQUEST_METHOD"] = "GET";'
+                . ' require "public/index.php";',
+                ['APP_ENV' => 'production', 'DB_PATH' => test_http_server()['db']],
+            );
+            preg_match('/status=(\d+)/', $result['stderr'], $m);
+            return ['status' => (int) ($m[1] ?? 0), 'body' => $result['stdout']];
+        };
+        test_assert_same(404, $status('/styleguide')['status']);
+        test_assert_same(404, $status('/htmx')['status']);
+        $home = $status('/');
+        test_assert_same(200, $home['status']);
+        test_assert_true(!str_contains($home['body'], 'href="/styleguide"'), 'no link to the styleguide');
+        test_assert_same(200, $status('/about')['status']);
+    },
+
+    'in development the layout links the styleguide, which has the htmx demo' => static function (): void {
+        test_assert_contains('href="/styleguide"', test_http('GET', '/')['body']);
+        test_assert_contains('hx-get="/htmx"', test_http('GET', '/styleguide')['body']);
+    },
 ];
