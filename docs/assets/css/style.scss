@@ -1,0 +1,35 @@
+---
+---
+
+@import "{{ site.theme }}";
+
+// Peirce's colours, from the logo: ivory background, blue links and headings.
+$peirce-ivory: #faf9ed;
+$peirce-blue: #0e3285;
+
+body {
+  background-color: $peirce-ivory;
+}
+
+a,
+.markdown-body a {
+  color: $peirce-blue;
+}
+
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4,
+.markdown-body h5,
+.markdown-body h6 {
+  color: $peirce-blue;
+}
+
+// Table rows are white in the theme: on ivory they would look like patches.
+.markdown-body table tr {
+  background-color: transparent;
+}
+
+.markdown-body table tr:nth-child(2n) {
+  background-color: rgba($peirce-blue, 0.04);
+}
