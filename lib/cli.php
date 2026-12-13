@@ -302,7 +302,7 @@ function cli_dev_run(array $processes, array $env, string $cwd): int
 /** Framework files and directories (D35): the project never edits them, a future `peirce update` replaces them. */
 const CLI_FRAMEWORK_PATHS = [
     'VERSION', 'peirce', 'bootstrap.php', 'lib', 'migrations', 'public/index.php', 'public/js/htmx.min.js',
-    'views/_head.php', 'views/styleguide.php', 'views/hello.php', 'dev/hot-reload',
+    'views/_head.php', 'views/styleguide.php', 'views/hello.php', 'views/sitemap.php', 'dev/hot-reload',
 ];
 
 /** Application files copied as they are; the views not in CLI_FRAMEWORK_PATHS and the chosen modules are copied too. */

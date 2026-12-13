@@ -470,7 +470,7 @@ The split of every file:
 | `lib/`, `lib/css/peirce.css`, `peirce`, `bootstrap.php` | `app.php` |
 | `VERSION`, `public/index.php`, `public/js/htmx.min.js` | `modules/<chosen>/`, `tests/modules/<chosen>/`, `tests/fixtures/<chosen>/` |
 | core `migrations/` | `views/home.php`, `about.php`, `_layout.php`, `403.php`, `404.php`, `429.php`, `500.php`, `_email.php` |
-| `views/_head.php`, `views/styleguide.php`, `views/hello.php` | `input.css`, `public/favicon.svg`, `public/robots.txt`, `Caddyfile.dev` (later the production `Caddyfile`) |
+| `views/_head.php`, `views/styleguide.php`, `views/hello.php`, `views/sitemap.php` | `input.css`, `public/favicon.svg`, `public/robots.txt`, `Caddyfile.dev` (later the production `Caddyfile`) |
 | `dev/hot-reload/` | `seeds/`, `tests/views/`, `.gitignore`, a short `README.md` |
 
 Not copied by `peirce new`: `docs/`, `DECISIONS.md`, `PRD.md`, `TODO.md`, `CLAUDE.md`, the framework's own tests and
@@ -597,3 +597,23 @@ while every frame of the filmstrip is identical (no web fonts, no images, CSS re
 Lighthouse driving a headless Chromium-based browser (Vivaldi here); a rerun gives 100. The insights that do not score
 are accepted: the stylesheet is render-blocking (inlining it would need `style-src 'unsafe-inline'`, against the CSP of
 D9), and the hot reload files and the favicon have no long cache (development only, and D36).
+
+## D41 — Atom feed of the blog, sitemap of the site
+
+- **The sitemap is the site's, served by the core** at `/sitemap.xml` (`views/sitemap.php`, a framework file): the
+  protocol lets a sitemap list only URLs under its own directory, so a `/blog/sitemap.xml` could not hold the home
+  page. It has the core pages of `PEIRCE_PAGES` and asks every module of `PEIRCE_MODULES` for its public URLs through
+  a function with the module's prefix, `<module>_sitemap()`, if it exists: the explicit list of modules stays the only
+  list, and a module without public pages (auth, dashboard) simply has no such function. A path that is not local
+  throws. The other development pages are not listed; `/sitemap.xml` exists in production too.
+- **`robots.txt` does not announce it by itself**: the `Sitemap:` line needs an absolute URL, which a static
+  application file cannot know; the generated file has the line commented, to fill in with the real domain.
+- **The feed is Atom** (RFC 4287), not RSS: a real standard with required ids and dates and a declared content type.
+  `/blog/feed.xml`, the latest `BLOG_FEED_SIZE` (20) posts with their full HTML (`blog_markdown()`), `xml:base` so that
+  local links work in readers. Entry ids are tag URIs (`tag:host,day-created:blog/<id>`): a changed slug or title does
+  not make readers show a post again. Absolute URLs come from `APP_URL`, never from the `Host` header.
+- **XML is written with `xmlwriter_*`**, the procedural API of PHP's XMLWriter: it escapes and keeps the document
+  well formed, without string concatenation.
+- **Two additions to the contract with pages**: `$g_layout = null` sends the output as it is (for XML, with its own
+  `Content-Type`), and `$g_alternates` lists `<link rel="alternate">` for `_head.php`, so the blog's pages announce
+  the feed to browsers and readers while `_head.php` stays a framework file.

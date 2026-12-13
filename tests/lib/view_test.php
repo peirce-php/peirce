@@ -36,12 +36,12 @@ return [
         test_assert_same('A page.', view_description('A page.'));
     },
 
-    'every page in views/ sets its title and description' => static function (): void {
+    'every page in views/ shown with the layout sets its title and description' => static function (): void {
         foreach (glob(config_root() . '/views/*.php') as $file) {
-            if (str_starts_with(basename($file), '_')) {
-                continue;
-            }
             $code = file_get_contents($file);
+            if (str_starts_with(basename($file), '_') || str_contains($code, '$g_layout = null;')) {
+                continue; // partials and layouts; pages without the layout (the sitemap) have no <head>
+            }
             test_assert_contains('$g_title = ', $code, basename($file));
             test_assert_contains('$g_description = ', $code, basename($file));
         }

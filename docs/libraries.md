@@ -468,6 +468,30 @@ never the credentials).
 | `mail_address(string $address): string` | the address if it is valid and has no line breaks (header injection), otherwise throws |
 | `mail_is_loopback(string $host): bool` | `localhost`, `127.0.0.0/8` or `::1` |
 
+## sitemap
+
+The sitemap of the site, served by the front controller at `/sitemap.xml` (`views/sitemap.php`, D41): the core pages of
+`PEIRCE_PAGES`, then the URLs of every module in `PEIRCE_MODULES` that defines `<module>_sitemap()` (dashes become
+underscores: `photo-gallery` → `photo_gallery_sitemap()`). A module adds its public pages with such a function:
+
+```php
+/** @return list<array{path: string, updated: ?int}> */
+function shop_sitemap(?PDO $pdo = null): array
+{
+    return array_map(static fn(array $p): array => ['path' => '/shop/' . $p['slug'], 'updated' => $p['updated_at']],
+        db_all('SELECT slug, updated_at FROM products WHERE visible = 1', [], $pdo));
+}
+```
+
+Pages behind login do not belong there. URLs are absolute, built from `APP_URL`. To announce the sitemap to
+crawlers, add `Sitemap: https://your-domain/sitemap.xml` to `public/robots.txt` (an absolute URL, so it is not written
+for you).
+
+| Function | What it does |
+|----------|--------------|
+| `sitemap_entries(array $pages, array $modules, ?PDO $pdo = null): array` | the core pages, then the entries of the modules' sitemap functions; a path that is not local throws |
+| `sitemap_xml(array $entries, string $baseUrl): string` | the sitemap XML: `<loc>` absolute, `<lastmod>` in UTC when known |
+
 ## db
 
 SQLite access: one connection per process, prepared queries only.

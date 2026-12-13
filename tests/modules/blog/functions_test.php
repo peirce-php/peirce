@@ -182,4 +182,49 @@ return [
         test_assert_same('blog-comment:ip:2001:db8::/64', $limits['ip']['key']);
         test_assert_same(['key' => 'blog-comment:user:7', 'limit' => 5, 'window' => 600], $limits['user']);
     },
+
+    'blog_feed_xml: a valid Atom feed with stable ids, escaped text and HTML content' => static function () use ($db): void {
+        $pdo = $db();
+        blog_post_save(['title' => 'Fish & <chips>', 'slug' => 'fish', 'summary' => 'S & S', 'body' => "# Part\n\n[About](/about)", 'status' => 'published'], null, 86_400, $pdo);
+        blog_post_save(['title' => 'Draft', 'slug' => 'draft', 'summary' => 'S', 'body' => 'B', 'status' => 'draft'], null, 90_000, $pdo);
+        $posts = blog_feed_posts($pdo);
+        test_assert_same(['fish'], array_column($posts, 'slug'), 'published posts only');
+        $xml = blog_feed_xml($posts, 'https://example.com/', 'My Site', 1_000_000);
+        $feed = simplexml_load_string($xml);
+        test_assert_true($feed !== false, 'well-formed XML');
+        test_assert_same('http://www.w3.org/2005/Atom', $feed->getNamespaces()[''] ?? null);
+        test_assert_contains('xml:base="https://example.com/"', $xml);
+        test_assert_same('My Site · Blog', (string) $feed->title);
+        test_assert_same('1970-01-02T00:00:00Z', (string) $feed->updated, 'the latest post, not $now');
+        test_assert_same('tag:example.com,1970-01-02:blog/1', (string) $feed->entry->id);
+        test_assert_same('Fish & <chips>', (string) $feed->entry->title, 'escaped, read back as text');
+        test_assert_same('https://example.com/blog/fish', (string) $feed->entry->link['href']);
+        test_assert_same("<h2>Part</h2>\n<p><a href=\"/about\">About</a></p>", (string) $feed->entry->content);
+        test_assert_same('https://example.com/blog/feed.xml', (string) $feed->link[0]['href']);
+        test_assert_same('1970-01-12T13:46:40Z', (string) simplexml_load_string(blog_feed_xml([], 'https://example.com', 'S', 1_000_000))->updated, 'empty feed: $now');
+    },
+
+    'blog_feed_posts gives the latest BLOG_FEED_SIZE posts, newest first' => static function () use ($db, $post): void {
+        $pdo = $db();
+        foreach (range(1, BLOG_FEED_SIZE + 2) as $n) {
+            $post($pdo, "post-$n", 'published', 1_000 + $n);
+        }
+        $slugs = array_column(blog_feed_posts($pdo), 'slug');
+        test_assert_same(BLOG_FEED_SIZE, count($slugs));
+        test_assert_same('post-' . (BLOG_FEED_SIZE + 2), $slugs[0]);
+    },
+
+    'blog_sitemap lists /blog and every published post with its last change' => static function () use ($db, $post): void {
+        $pdo = $db();
+        test_assert_same([['path' => '/blog', 'updated' => null]], blog_sitemap($pdo));
+        $id = $post($pdo, 'old', 'published', 1_000);
+        $post($pdo, 'new', 'published', 2_000);
+        $post($pdo, 'hidden', 'draft', 3_000);
+        blog_post_save(['title' => 'Old', 'slug' => 'old', 'summary' => 'S', 'body' => 'Edited', 'status' => 'published'], $id, 5_000, $pdo);
+        test_assert_same([
+            ['path' => '/blog', 'updated' => 5_000],
+            ['path' => '/blog/new', 'updated' => 2_000],
+            ['path' => '/blog/old', 'updated' => 5_000],
+        ], blog_sitemap($pdo));
+    },
 ];

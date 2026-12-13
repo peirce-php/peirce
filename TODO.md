@@ -54,7 +54,7 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] dashboard: sections by permission (`<module>.dashboard`, `AUTH_POLICY` with admin => everything), `/dashboard/profile` for every user (D32)
 - [x] blog (D33) — posts in the dashboard (reduced Markdown, drafts, preview), public reading, optional comments
       (`BLOG_COMMENTS`) with moderation and anti-spam
-- [ ] blog: Atom feed and `sitemap.xml`
+- [x] blog: Atom feed `/blog/feed.xml`; `/sitemap.xml` of the site, modules add their URLs (D41)
 - [ ] blog: image uploads, tags and categories (after v0.1.0)
 
 ## Quality

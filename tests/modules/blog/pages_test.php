@@ -273,4 +273,36 @@ return [
         test_assert_same(1, db_value('SELECT count(*) FROM comments', [], $db()));
         test_assert_contains('value="delete_comment"', $open('/blog/hello', $admin)['body'], 'the admin may delete any comment');
     },
+
+    'the Atom feed is served without the layout and announced by the blog pages' => static function () use ($clean, $post): void {
+        $clean();
+        $post('public');
+        $post('secret', 'draft');
+        $response = test_http('GET', '/blog/feed.xml');
+        test_assert_same(200, $response['status']);
+        test_assert_contains('application/atom+xml', $response['headers']['content-type'] ?? '');
+        test_assert_true(str_starts_with($response['body'], '<?xml'), 'no layout around the XML');
+        test_assert_contains('<title>Post public</title>', $response['body']);
+        test_assert_true(!str_contains($response['body'], 'secret'), 'no drafts');
+        test_assert_contains(test_http_server()['url'] . '/blog/public', $response['body'], 'absolute links from APP_URL');
+        $alternate = '<link rel="alternate" type="application/atom+xml" href="/blog/feed.xml"';
+        test_assert_contains($alternate, test_http('GET', '/blog')['body']);
+        test_assert_contains($alternate, test_http('GET', '/blog/public')['body']);
+        test_assert_true(!str_contains(test_http('GET', '/')['body'], 'application/atom+xml'), 'not on the other pages');
+    },
+
+    'the sitemap has the core pages, /blog and the published posts' => static function () use ($clean, $post): void {
+        $clean();
+        $post('public');
+        $post('secret', 'draft');
+        $response = test_http('GET', '/sitemap.xml');
+        test_assert_same(200, $response['status']);
+        test_assert_contains('application/xml', $response['headers']['content-type'] ?? '');
+        $base = test_http_server()['url'];
+        foreach (['/', '/about', '/blog', '/blog/public'] as $path) {
+            test_assert_contains("<loc>$base$path</loc>", $response['body'], $path);
+        }
+        test_assert_true(!str_contains($response['body'], 'secret'), 'no drafts');
+        test_assert_true(!str_contains($response['body'], '/auth/') && !str_contains($response['body'], '/dashboard'), 'no reserved pages');
+    },
 ];

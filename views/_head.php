@@ -19,6 +19,9 @@ declare(strict_types=1);
     <link rel="icon" href="<?= e(view_asset('/favicon.svg')) ?>" type="image/svg+xml">
     <link rel="stylesheet" href="<?= e(view_asset('/css/style.css')) ?>">
     <script src="<?= e(view_asset('/js/htmx.min.js')) ?>" defer></script>
+    <?php foreach ($g_alternates ?? [] as $alternate): ?>
+    <link rel="alternate" type="<?= e($alternate['type']) ?>" href="<?= e($alternate['href']) ?>" title="<?= e($alternate['title']) ?>">
+    <?php endforeach ?>
     <?php if (isset($_SERVER['FRANKENPHP_HOT_RELOAD'])): /* development only, D14 */ ?>
     <meta name="frankenphp-hot-reload:url" content="<?= htmlspecialchars($_SERVER['FRANKENPHP_HOT_RELOAD']) ?>">
     <script type="module" src="/_dev/hot-reload/index.js"></script>

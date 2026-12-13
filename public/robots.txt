@@ -3,3 +3,6 @@
 User-agent: *
 Disallow: /dashboard
 Disallow: /blog/dashboard
+
+# With the site's real address, announce the sitemap (an absolute URL is required):
+# Sitemap: https://example.com/sitemap.xml

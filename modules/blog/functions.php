@@ -12,6 +12,9 @@ const BLOG_POST_STATUSES = ['draft', 'published'];
 /** Posts per page of /blog. */
 const BLOG_PER_PAGE = 10;
 
+/** Posts in the Atom feed, the latest published ones. */
+const BLOG_FEED_SIZE = 20;
+
 /** Slugs that would clash with the module's own pages under /blog. */
 const BLOG_RESERVED_SLUGS = ['dashboard'];
 
@@ -171,6 +174,98 @@ function blog_published_posts(int $page, ?PDO $pdo = null): array
             $pdo,
         ),
         'pages' => max(1, intdiv($total + BLOG_PER_PAGE - 1, BLOG_PER_PAGE)),
+    ];
+}
+
+/**
+ * The latest BLOG_FEED_SIZE published posts, newest first, with their body: the entries of the Atom feed.
+ *
+ * @return list<array{id: int, slug: string, title: string, summary: string, body: string, published_at: int, created_at: int, updated_at: int}>
+ */
+function blog_feed_posts(?PDO $pdo = null): array
+{
+    return db_all(
+        "SELECT id, slug, title, summary, body, published_at, created_at, updated_at FROM posts WHERE status = 'published'
+         ORDER BY published_at DESC, id DESC LIMIT ?",
+        [BLOG_FEED_SIZE],
+        $pdo,
+    );
+}
+
+/**
+ * The Atom feed (RFC 4287) of $posts, with absolute URLs built from $baseUrl (APP_URL). Each entry's id is a tag URI
+ * made from the host, the day the post was created and its id, so it survives a change of slug or title.
+ * The body is the HTML of blog_markdown(); xml:base lets readers resolve its local links.
+ * Without posts, the feed is $now old.
+ *
+ * @param list<array{id: int, slug: string, title: string, summary: string, body: string, published_at: int, created_at: int, updated_at: int}> $posts
+ */
+function blog_feed_xml(array $posts, string $baseUrl, string $siteName, int $now): string
+{
+    $base = rtrim($baseUrl, '/');
+    $host = (string) parse_url($base, PHP_URL_HOST);
+    $date = static fn(int $time): string => gmdate('Y-m-d\TH:i:s\Z', $time);
+    $updated = $posts === [] ? $now : max(array_map(static fn(array $p): int => max($p['updated_at'], $p['published_at']), $posts));
+
+    $xml = xmlwriter_open_memory();
+    xmlwriter_set_indent($xml, true);
+    xmlwriter_start_document($xml, '1.0', 'UTF-8');
+    xmlwriter_start_element($xml, 'feed');
+    xmlwriter_write_attribute($xml, 'xmlns', 'http://www.w3.org/2005/Atom');
+    xmlwriter_write_attribute($xml, 'xml:base', $base . '/');
+    xmlwriter_write_element($xml, 'id', $base . '/blog');
+    xmlwriter_write_element($xml, 'title', $siteName . ' · Blog');
+    xmlwriter_write_element($xml, 'updated', $date($updated));
+    xmlwriter_start_element($xml, 'author');
+    xmlwriter_write_element($xml, 'name', $siteName);
+    xmlwriter_end_element($xml);
+    foreach ([['self', 'application/atom+xml', '/blog/feed.xml'], ['alternate', 'text/html', '/blog']] as [$rel, $type, $path]) {
+        xmlwriter_start_element($xml, 'link');
+        xmlwriter_write_attribute($xml, 'rel', $rel);
+        xmlwriter_write_attribute($xml, 'type', $type);
+        xmlwriter_write_attribute($xml, 'href', $base . $path);
+        xmlwriter_end_element($xml);
+    }
+    foreach ($posts as $post) {
+        xmlwriter_start_element($xml, 'entry');
+        xmlwriter_write_element($xml, 'id', 'tag:' . $host . ',' . gmdate('Y-m-d', $post['created_at']) . ':blog/' . $post['id']);
+        xmlwriter_write_element($xml, 'title', $post['title']);
+        xmlwriter_start_element($xml, 'link');
+        xmlwriter_write_attribute($xml, 'rel', 'alternate');
+        xmlwriter_write_attribute($xml, 'type', 'text/html');
+        xmlwriter_write_attribute($xml, 'href', $base . '/blog/' . $post['slug']);
+        xmlwriter_end_element($xml);
+        xmlwriter_write_element($xml, 'published', $date($post['published_at']));
+        xmlwriter_write_element($xml, 'updated', $date(max($post['updated_at'], $post['published_at'])));
+        xmlwriter_write_element($xml, 'summary', $post['summary']);
+        xmlwriter_start_element($xml, 'content');
+        xmlwriter_write_attribute($xml, 'type', 'html');
+        xmlwriter_text($xml, blog_markdown($post['body']));
+        xmlwriter_end_element($xml);
+        xmlwriter_end_element($xml);
+    }
+    xmlwriter_end_element($xml);
+    xmlwriter_end_document($xml);
+    return xmlwriter_output_memory($xml);
+}
+
+/**
+ * The blog's entries of /sitemap.xml (D41): /blog, updated with its latest post, and every published post.
+ *
+ * @return list<array{path: string, updated: ?int}>
+ */
+function blog_sitemap(?PDO $pdo = null): array
+{
+    $posts = db_all(
+        "SELECT slug, max(updated_at, published_at) AS updated FROM posts WHERE status = 'published'
+         ORDER BY published_at DESC, id DESC",
+        [],
+        $pdo,
+    );
+    $latest = $posts === [] ? null : max(array_column($posts, 'updated'));
+    return [
+        ['path' => '/blog', 'updated' => $latest],
+        ...array_map(static fn(array $p): array => ['path' => '/blog/' . $p['slug'], 'updated' => $p['updated']], $posts),
     ];
 }
 

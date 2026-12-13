@@ -8,6 +8,7 @@ lib/               framework libraries: function definitions only; lib/css/peirc
 input.css          Tailwind source of the application, which imports lib/css/peirce.css
 modules/           modules (see modules.md): functions, pages, views, migrations
 views/             core pages; _layout.php is the layout, _head.php the start of every page (shared by the layouts),
+                   sitemap.php the /sitemap.xml of the site,
                    403.php, 404.php, 429.php and 500.php the error pages
 peirce             project CLI
 VERSION            the framework's version
@@ -47,7 +48,7 @@ overwrites them.
 | `lib/` (with `lib/css/peirce.css`), `peirce`, `bootstrap.php` | `app.php` |
 | `VERSION`, `public/index.php`, `public/js/htmx.min.js` | `modules/` (as starter kits are: copied, then the project's) |
 | core `migrations/` | `views/home.php`, `about.php`, `_layout.php`, the error pages, `_email.php`, `seeds/` |
-| `views/_head.php`, `views/styleguide.php`, `views/hello.php` | `input.css`, `public/favicon.svg`, `public/robots.txt` |
+| `views/_head.php`, `views/styleguide.php`, `views/hello.php`, `views/sitemap.php` | `input.css`, `public/favicon.svg`, `public/robots.txt` |
 | `dev/hot-reload/` | `Caddyfile.dev`, `tests/` |
 
 To change a style, override it in `input.css`; to change a page, edit the application's views. If you need to change a
@@ -98,7 +99,8 @@ Variables of this scope have the `g_` prefix:
 | `$g_session` | through the `sess_*` and `csrf_*` functions | the session state (see [sess](libraries.md#sess)) |
 | `$g_title` | write | page title, required with the layout (see [view](libraries.md#view)) |
 | `$g_description` | write | meta description, required with the layout |
-| `$g_layout` | read and write | layout to use; a module can replace it with its own |
+| `$g_layout` | read and write | layout to use; a module can replace it with its own; `null` sends the output as it is (a feed, a sitemap: set the `Content-Type` too) |
+| `$g_alternates` | write (append) | other versions of the page, printed in `<head>` as `<link rel="alternate">`: `['type' => 'application/atom+xml', 'href' => '/blog/feed.xml', 'title' => '…']` |
 | `$g_content` | (for the layout) | the page's output, printed by the layout |
 
 A page handles every HTTP method it receives: a form and its handling live in the same file.

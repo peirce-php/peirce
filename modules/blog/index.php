@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /*
  * Pages of the blog module (D33). The front controller sends every request under /blog here.
- * Public: /blog (list), /blog/<slug> (post and comments). Reserved, in the dashboard (permission blog.dashboard):
+ * Public: /blog (list), /blog/feed.xml (Atom feed), /blog/<slug> (post and comments). Reserved, in the dashboard (permission blog.dashboard):
  * /blog/dashboard (posts), /blog/dashboard/new, /blog/dashboard/posts/<id>, /blog/dashboard/comments.
  */
 
@@ -14,6 +14,7 @@ $blogSlug = preg_match('#^/blog/([a-z0-9]+(?:-[a-z0-9]+)*)$#', $g_route, $m) ===
 
 $g_page = match (true) {
     $g_route === '/blog' => 'list.php',
+    $g_route === '/blog/feed.xml' => 'feed.php',
     $g_route === '/blog/dashboard' => 'dashboard-posts.php',
     $g_route === '/blog/dashboard/new' => 'dashboard-post.php',
     $g_route === '/blog/dashboard/comments' => 'dashboard-comments.php',

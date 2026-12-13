@@ -17,6 +17,9 @@ if ($post === null) {
 $g_title = $post['title'];
 $g_description = $post['summary'];
 
+/** The Atom feed, for browsers and feed readers (D41). */
+$g_alternates[] = ['type' => 'application/atom+xml', 'href' => '/blog/feed.xml', 'title' => view_site_name() . ' · Blog'];
+
 $mode = blog_comments_mode();
 $user = auth_user($g_session);
 $commentErrors = [];

@@ -18,6 +18,9 @@ if ($result === null || $page > $result['pages']) {
 
 $g_title = $page === 1 ? 'Blog' : "Blog, page $page";
 $g_description = 'The latest posts of ' . view_site_name() . '.';
+
+/** The Atom feed, for browsers and feed readers (D41). */
+$g_alternates[] = ['type' => 'application/atom+xml', 'href' => '/blog/feed.xml', 'title' => view_site_name() . ' · Blog'];
 ?>
 <h1>Blog</h1>
 
@@ -46,3 +49,5 @@ $g_description = 'The latest posts of ' . view_site_name() . '.';
     <?php endif ?>
 </nav>
 <?php endif ?>
+
+<p><a href="/blog/feed.xml">Follow the blog with its Atom feed</a></p>

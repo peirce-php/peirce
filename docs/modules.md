@@ -417,6 +417,7 @@ modules/blog/
 | Path | Who | What it does |
 |------|-----|--------------|
 | `/blog` | everyone | published posts, newest first, `BLOG_PER_PAGE` (10) per page: `?page=2`; past the last page, 404 |
+| `/blog/feed.xml` | everyone | Atom feed of the latest `BLOG_FEED_SIZE` (20) published posts, with their full text; announced in the `<head>` of the blog's pages |
 | `/blog/<slug>` | everyone | a published post (drafts are 404) and its comments; POST sends a comment or deletes one |
 | `/blog/dashboard` | `blog.dashboard` | every post, drafts included, with its comments |
 | `/blog/dashboard/new`, `/blog/dashboard/posts/<id>` | `blog.dashboard` | write a post: save, preview (renders the Markdown, saves nothing), delete |
@@ -478,6 +479,9 @@ passed through.
 | `blog_all_posts(…): array` | every post, with its published and pending comment counts |
 | `blog_post_delete(int $id, …): void` | deletes a post and its comments |
 | `blog_markdown(string $text): string` | HTML of a post body (see above) |
+| `blog_feed_posts(…): array` | the latest `BLOG_FEED_SIZE` published posts, with their body |
+| `blog_feed_xml(array $posts, string $baseUrl, string $siteName, int $now): string` | the Atom feed; entry ids are tag URIs (host, creation day, post id), stable when the slug changes |
+| `blog_sitemap(…): array` | `/blog` and the published posts, for `/sitemap.xml` (see [sitemap](libraries.md#sitemap)) |
 | `blog_comment_html(string $text): string` | HTML of a comment: plain text |
 | `blog_comment_link_count(string $text): int` | links in a comment |
 | `blog_comment_is_spam(array $input, ?int $formAt, int $now): bool` | honeypot filled in, form never shown or sent too fast |

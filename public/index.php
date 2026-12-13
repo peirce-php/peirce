@@ -9,11 +9,12 @@ ob_start();
 
 // Contract with pages and modules: see docs/structure.md, "Contract between front controller and pages".
 $g_viewDir = dirname(__DIR__) . '/views/';
-$g_layout = $g_viewDir . '_layout.php';
+$g_layout = $g_viewDir . '_layout.php'; // null: the output is sent as it is (a feed, a sitemap)
 $g_route = http_path($_SERVER['REQUEST_URI'] ?? '/');
 $g_hxRequest = http_wants_fragment($_SERVER);
 $g_title = null;       // every page shown with the layout sets both (view_title(), view_description())
 $g_description = null;
+$g_alternates = [];    // other versions of the page for the <head>: [['type' => …, 'href' => …, 'title' => …]]
 $g_module = null;      // set below when a module serves the request
 $g_session = sess_load($_COOKIE[SESS_COOKIE] ?? null, time());
 
@@ -39,6 +40,10 @@ if (!csrf_request_valid($g_session, $_SERVER, $_POST)) {
     } else {
         // Core pages answer only to their exact path: PEIRCE_PAGES in app.php (D35).
         $g_page = PEIRCE_PAGES[$g_route] ?? null;
+        // The sitemap of the whole site, with the URLs of the modules (D41).
+        if ($g_route === '/sitemap.xml') {
+            $g_page = 'sitemap.php';
+        }
         // Development only (D31): the styleguide and the htmx demo are not part of the site.
         if ($g_page === null && config_is_development()) {
             $g_page = match ($g_route) {
@@ -56,7 +61,7 @@ if (!csrf_request_valid($g_session, $_SERVER, $_POST)) {
 }
 $g_content = ob_get_clean();
 
-if ($g_hxRequest) {
+if ($g_hxRequest || $g_layout === null) {
     echo $g_content;
 } else {
     require $g_layout;

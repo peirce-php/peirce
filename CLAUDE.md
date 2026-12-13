@@ -84,7 +84,7 @@ dev/hot-reload/         hot reload JS client, third-party, development only (D14
 
 A generated project gets two kinds of files. *Framework files* are never edited in a project and a future `peirce update`
 replaces them: `VERSION`, `lib/` (with `lib/css/peirce.css`), `peirce`, `bootstrap.php`, `public/index.php`, `public/js/htmx.min.js`,
-core `migrations/`, `views/_head.php`, `views/styleguide.php`, `views/hello.php`, `dev/hot-reload/`.
+core `migrations/`, `views/_head.php`, `views/styleguide.php`, `views/hello.php`, `views/sitemap.php`, `dev/hot-reload/`.
 *Application files* belong to the project: `app.php`, `modules/`, `seeds/`, `tests/views/`, the other `views/`, `input.css`, `public/favicon.svg`,
 `public/robots.txt`, `Caddyfile.dev`.
 Keep project-specific choices out of framework files: if a framework file needs a project value, it reads it from `app.php`
@@ -102,7 +102,8 @@ or from the environment.
 - A module receives every request under `/<module name>` and does its own internal switch (D29):
   the prefix is always the module's name, and every module in the list has an `index.php`.
 - Core pages (in `views/`) answer only to their exact path, listed in `PEIRCE_PAGES` in `app.php`: `/about/x` and `/about/` are 404.
-  `/styleguide` and `/htmx` are the framework's development pages, in the front controller (D31).
+  `/styleguide` and `/htmx` are the framework's development pages, in the front controller (D31);
+  `/sitemap.xml` is the framework's sitemap, with the URLs of the modules' `<module>_sitemap()` functions (D41).
 - The list of modules is explicit: never pass parts of the URL to `require`. `PEIRCE_MODULES` in `app.php`
   is the only list: it orders functions and migrations and gives the routes (D24, D29). The front controller
   requires the matching entry of the constant, never the URL segment itself. Do not add `case` lines for modules.
@@ -114,7 +115,8 @@ have the `g_` prefix, so they are recognizable as globals wherever they appear.
 Pages and modules can read `$g_viewDir`, `$g_route` (path without query string), `$g_module` (the module serving
 the request, `null` for core pages) and `$g_hxRequest`
 (true if only the fragment must be sent, see `http_wants_fragment()`), must set `$g_title` and `$g_description`
-when shown with the layout (the layout throws otherwise), can reassign `$g_layout`, and change
+when shown with the layout (the layout throws otherwise), can reassign `$g_layout` (`null`: no layout, for XML and
+other non-HTML output), append to `$g_alternates` (`<link rel="alternate">` in `<head>`, e.g. a feed), and change
 `$g_session` only through the `sess_*`/`csrf_*` functions (by reference, D21). The front controller saves the
 session at shutdown, so keep the whole response inside its output buffer.
 Their output (echo) goes into the buffer and becomes `$g_content`, which the layout prints.
