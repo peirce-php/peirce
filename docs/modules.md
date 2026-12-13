@@ -6,6 +6,7 @@ A module lives in `modules/<name>/` and can have:
 modules/<name>/
   functions.php   functions with the module's prefix, loaded by the bootstrap on every request
   index.php       pages: receives every request under /<name> (required)
+  module.php      manifest: the modules it requires, the variables of its tests (required, D38)
   views/          the module's views
   migrations/     the module's migrations, NNNN_description.sql (D20)
   seeds/          the module's seeds, NNNN_description.php or .dev.php (D37, see seeds.md)
@@ -28,7 +29,25 @@ Names are lowercase letters, digits and dashes, starting with a letter (`config_
 The routing is decided per request: only URLs that start with a module's name go to the module, so `/` and the other
 core pages are always there. A module named like a core page (`about`) would take its URL: choose names that do not clash.
 The URL only selects an entry of the constant: the path that is required is built from the entry, never from the URL.
-Adding a module to a project means adding its name here; `peirce new` writes this line for the modules it copies (D18).
+Adding a module to a project means adding its name here; `peirce new` writes this line for the modules it copies (D38).
+
+### The manifest: `module.php`
+
+```php
+<?php
+
+declare(strict_types=1);
+
+return [
+    'requires' => ['auth', 'dashboard'],         // modules this one needs: they come before it in PEIRCE_MODULES
+    'test_env' => ['BLOG_COMMENTS' => 'everyone'], // environment variables of the test server
+];
+```
+
+Both keys may be left out. Only the CLI reads it (`config_module()`): `peirce new --with blog` adds the modules blog
+requires and orders them (`config_module_order()`), and the test server takes the `test_env` of every module in
+`PEIRCE_MODULES`. A module's test fixtures go in `tests/fixtures/<name>/`, its tests in `tests/modules/<name>/`:
+`peirce new` copies both with the module.
 
 ## auth
 

@@ -73,8 +73,10 @@ with database, log and Caddy's data in a temporary directory that is deleted whe
 This way the headers added by Caddy (CSP, cache, compression) are tested too.
 
 The server runs in development (`APP_ENV=development`, so the styleguide is there), gets `APP_URL` set to its own address, `MAIL_URL=log://` (emails end up in its log, which
-`test_http_log_entries()` reads) and `AUTH_PWNED_URL` pointing to `tests/fixtures/pwned/`, a few Pwned Passwords
-ranges as files: no test depends on the network.
+`test_http_log_entries()` reads), plus the `test_env` variables of the modules' manifests (`module.php`, D38): auth
+sets `AUTH_PWNED_URL` to `tests/fixtures/auth/pwned/`, a few Pwned Passwords ranges as files, so no test depends on
+the network. The server needs `public/css/style.css`, which every page links: without it, it refuses to start and says
+how to build it.
 
 ```php
 return [

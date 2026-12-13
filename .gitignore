@@ -11,5 +11,7 @@ public/css/style.css
 .env
 .env.*
 
+# --- Framework repository only: `peirce new` copies the lines above, not these (D38) ---
+
 # Local build of the documentation (GitHub Pages builds it on its own, D15)
 docs/_site/

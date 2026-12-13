@@ -87,7 +87,7 @@ return [
         $post('draft-one', 'draft');
         $post('newer');
         $body = test_http('GET', '/blog')['body'];
-        test_assert_contains('<title>Blog · Peirce</title>', $body);
+        test_assert_contains('<title>' . e(view_title('Blog')) . '</title>', $body);
         test_assert_true(strpos($body, '/blog/newer') < strpos($body, '/blog/older'), 'newest first');
         test_assert_true(!str_contains($body, 'draft-one'), 'drafts are not public');
     },
@@ -106,7 +106,7 @@ return [
         $post('hello', 'published', "## Part\n\n**bold** <script>x</script>");
         $response = test_http('GET', '/blog/hello');
         test_assert_same(200, $response['status']);
-        test_assert_contains('<title>Post hello · Peirce</title>', $response['body']);
+        test_assert_contains('<title>' . e(view_title('Post hello')) . '</title>', $response['body']);
         test_assert_contains('<meta name="description" content="About hello">', $response['body']);
         test_assert_contains('<h3>Part</h3>', $response['body']);
         test_assert_contains('<p><strong>bold</strong> &lt;script&gt;x&lt;/script&gt;</p>', $response['body']);

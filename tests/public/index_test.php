@@ -2,16 +2,6 @@
 
 declare(strict_types=1);
 
-// The test server uses a temporary database (DB_PATH): this creates the table read by /about.
-$seed = static function (): void {
-    db_connect(test_http_server()['db'])->exec(
-        "CREATE TABLE IF NOT EXISTS example_table (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-         DELETE FROM example_table;
-         INSERT INTO example_table (id, name) VALUES (1, 'Ada'), (2, '<script>alert(1)</script>');",
-    );
-};
-$seed();
-
 /**
  * Opens a session by visiting the styleguide (its form prints the CSRF field).
  *
@@ -108,25 +98,27 @@ return [
         test_assert_contains('Disallow: /dashboard', $robots['body']);
     },
 
-    '/about reads the database and escapes the output' => static function (): void {
-        $body = test_http('GET', '/about')['body'];
-        test_assert_contains('<p>1 - Ada</p>', $body);
-        test_assert_contains('&lt;script&gt;alert(1)&lt;/script&gt;', $body);
-        test_assert_true(!str_contains($body, '<script>alert(1)'), 'no unescaped HTML');
-    },
-
-    'an exception gives a 500 with a generic page, a clean buffer and details only in the log' => static function () use ($seed): void {
-        db_connect(test_http_server()['db'])->exec('DROP TABLE example_table');
+    'an exception gives a 500 with a generic page, a clean buffer and details only in the log' => static function (): void {
+        // A page that reads the database: a blog post, whose comments table disappears for one request.
+        $pdo = db_connect(test_http_server()['db']);
+        db_run(
+            "INSERT INTO posts (slug, title, summary, body, status, published_at, created_at, updated_at)
+             VALUES ('error-test', 'Error test', 'S', 'B', 'published', 1, 1, 1)",
+            [],
+            $pdo,
+        );
+        $pdo->exec('ALTER TABLE comments RENAME TO comments_away');
         try {
-            $response = test_http('GET', '/about');
+            $response = test_http('GET', '/blog/error-test');
         } finally {
-            $seed();
+            $pdo->exec('ALTER TABLE comments_away RENAME TO comments');
+            db_run("DELETE FROM posts WHERE slug = 'error-test'", [], $pdo);
         }
         test_assert_same(500, $response['status']);
         test_assert_contains('Something went wrong', $response['body']);
         test_assert_same(1, substr_count($response['body'], '<!DOCTYPE html>'), 'a single document');
-        test_assert_true(!str_contains($response['body'], 'example_table'), 'no details for the user');
-        $errors = array_filter(test_http_log_entries(), static fn(array $e): bool => str_contains($e['msg'], 'no such table: example_table'));
+        test_assert_true(!str_contains($response['body'], 'no such table'), 'no details for the user');
+        $errors = array_filter(test_http_log_entries(), static fn(array $e): bool => str_contains($e['msg'], 'no such table: comments'));
         test_assert_same(['error', PDOException::class], [array_first($errors)['level'] ?? null, array_first($errors)['exception'] ?? null]);
     },
 

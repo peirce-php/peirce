@@ -8,9 +8,36 @@ It is written in PHP and runs with the CLI built into FrankenPHP:
 frankenphp php-cli peirce <command> [arguments]   # equivalent, if the file is not executable
 ```
 
-Exit codes: `0` success, `1` the operation failed (for example a failing test), `2` unknown command.
+Exit codes: `0` success, `1` the operation failed (for example a failing test), `2` unknown command or wrong arguments.
 
 ## Commands
+
+### `peirce new <name> [--with module,…]`
+
+Creates a project in `./<name>`: the framework files, listed with their SHA-256 in `peirce.lock`, and the application
+files, which the project owns (see [Structure](structure.md#framework-files-and-application-files)). `--with` adds
+modules and everything they require (each module's `module.php`, see [Modules](modules.md)); `PEIRCE_MODULES` in
+`app.php` is written in dependency order. If Tailwind is in the `PATH`, the CSS is built too.
+
+```sh
+$ peirce new myblog --with blog
+Created myblog (Peirce 0.1.0-dev), modules: auth, dashboard, blog
+
+  cd myblog
+  ./peirce dev        # https://localhost:8443, emails on http://localhost:8025
+  …
+```
+
+The name is lowercase letters, digits and dashes: it becomes `PEIRCE_APP`, so the database is `myblog.sqlite`.
+`new` refuses to run from a project's `./peirce`, inside a project, inside the framework's directory, or when
+`./<name>` exists. It does not run `git init`: the commands are printed.
+
+### The global `peirce` inside a project
+
+The framework is installed by cloning it and linking its `peirce` into the `PATH` (D34). Run inside a project (the
+directory with `peirce.lock`, or any directory below it), the global `peirce` passes every command but `new` to the
+project's own `./peirce`, so `peirce dev` and `./peirce dev` are the same there. Elsewhere it works on the framework's
+directory.
 
 ### `peirce dev`
 

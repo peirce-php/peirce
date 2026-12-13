@@ -70,8 +70,9 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] Installation by clone + symlink; framework files apart from application files (D34)
 - [x] Split framework and application files (D35): `app.php`, core page routes, `lib/css/peirce.css`; database named after the project
 - [ ] `peirce update` — replaces the framework files of a project, shows the differences of the others (after v0.1.0?)
-- [ ] `peirce new <name> [--auth|--dashboard|--blog]` — creates the project and the `<name>.sqlite` database,
-      copying the chosen modules with their dependencies (D18) and writing only the `PEIRCE_MODULES` line (D29)
+- [x] `peirce new <name> [--with module,…]` (D38) — module manifests, `VERSION` and `peirce.lock`, CSS built,
+      generated projects tested; the global `peirce` passes commands to the project
+- [ ] `peirce new` from Peirce's GitHub (a release of `VERSION`) instead of the local clone (D38)
 - [x] `peirce dev` — migrations, FrankenPHP with the development Caddyfile + Tailwind in watch mode + Mailpit (if installed) (D27)
 - [x] Migrations (D20): `lib/migrate.php`, `peirce migrate`, core `migrations/`
 - [x] Seeds (D37): `peirce seed`, run once, `*.dev.php` development only; first administrator from `ADMIN_EMAIL` with an invite link
@@ -88,5 +89,5 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] Project structure and the front controller / modules / pages contract
 - [ ] Reference of the `lib/` functions (written together with each library; done: config, log, errors, http, db, sess, security, validate, flash, ratelimit, view, mail, migrate, test)
 - [x] auth, dashboard, blog modules (`docs/modules.md`)
-- [ ] Project CLI (written together with each command; done: `test`, `migrate`, `dev`, `help`)
+- [ ] Project CLI (written together with each command; done: `new`, `test`, `migrate`, `seed`, `dev`, `help`)
 - [ ] Enable GitHub Pages (branch `main`, directory `/docs`) at the first public push

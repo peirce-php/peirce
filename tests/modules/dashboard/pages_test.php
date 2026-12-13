@@ -52,7 +52,7 @@ return [
         $response = test_http('GET', '/dashboard', ['Cookie' => '__Host-sid=' . $login()]);
         test_assert_same(200, $response['status']);
         $body = $response['body'];
-        test_assert_contains('<title>Dashboard · Peirce</title>', $body);
+        test_assert_contains('<title>' . e(view_title('Dashboard')) . '</title>', $body);
         test_assert_contains('<meta name="description" content="Your reserved area.">', $body);
         test_assert_contains('<aside>', $body);
         test_assert_contains('<a href="/dashboard" aria-current="page">Overview</a>', $body);
@@ -87,7 +87,7 @@ return [
     'every logged-in user sees the profile' => static function () use ($login): void {
         $response = test_http('GET', '/dashboard/profile', ['Cookie' => '__Host-sid=' . $login()]);
         test_assert_same(200, $response['status']);
-        test_assert_contains('<title>Profile · Peirce</title>', $response['body']);
+        test_assert_contains('<title>' . e(view_title('Profile')) . '</title>', $response['body']);
         test_assert_contains('<dd>ada@example.com</dd>', $response['body']);
         test_assert_contains('<dd>user</dd>', $response['body']);
         test_assert_contains('<a href="/dashboard/profile" aria-current="page">Profile</a>', $response['body']);

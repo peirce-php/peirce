@@ -9,15 +9,24 @@ declare(strict_types=1);
 
 /**
  * Dispatches the command. $argv is PHP's: $argv[0] is the script name.
+ * The global `peirce` (the framework's clone, D34) runs `new` itself and passes every other command to the `peirce`
+ * of the project it is run in, as `rails` does (D38); outside a project it works on its own directory.
  *
  * @param list<string> $argv
  */
-function cli_main(array $argv, string $root): int
+function cli_main(array $argv, string $root, ?string $cwd = null): int
 {
     $command = $argv[1] ?? 'help';
     $args = array_slice($argv, 2);
+    $cwd ??= (string) getcwd();
+
+    $project = cli_project_root($cwd);
+    if ($command !== 'new' && !is_file($root . '/peirce.lock') && $project !== null && $project !== realpath($root)) {
+        cli_delegate($project, array_slice($argv, 1));
+    }
 
     return match ($command) {
+        'new' => cli_new($args, $root, $cwd),
         'test' => cli_test($args, $root),
         'migrate' => cli_migrate($root),
         'seed' => cli_seed($root),
@@ -33,6 +42,7 @@ function cli_help(): int
         Usage: peirce <command> [arguments]
 
         Commands:
+          new <name> [--with module,…]  create a project in ./<name>, with the modules and those they require
           dev            development environment: FrankenPHP, Tailwind in watch mode and Mailpit
           migrate        apply the pending database migrations (database: DB_PATH)
           seed           run the seeds not run yet (*.dev.php ones only with APP_ENV=development)
@@ -235,3 +245,342 @@ function cli_dev_run(array $processes, array $env, string $cwd): int
     }
     return 1;
 }
+
+/*
+ * `peirce new` (D18, D34, D35, D38): a project made of framework files, copied as they are and recorded in
+ * peirce.lock, and application files, which the project owns.
+ */
+
+/** Framework files and directories (D35): the project never edits them, a future `peirce update` replaces them. */
+const CLI_FRAMEWORK_PATHS = [
+    'VERSION', 'peirce', 'bootstrap.php', 'lib', 'migrations', 'public/index.php', 'public/js/htmx.min.js',
+    'views/_head.php', 'views/styleguide.php', 'views/hello.php', 'dev/hot-reload',
+];
+
+/** Application files copied as they are; the views not in CLI_FRAMEWORK_PATHS and the chosen modules are copied too. */
+const CLI_APP_PATHS = ['input.css', 'Caddyfile.dev', 'public/favicon.svg', 'seeds', 'tests/views'];
+
+/** Marks the end of the lines of .gitignore that a project needs: the ones after it are the framework repository's. */
+const CLI_GITIGNORE_MARKER = '# --- Framework repository only';
+
+/**
+ * The root of the Peirce project that contains $dir (a directory with peirce.lock and peirce), or null.
+ */
+function cli_project_root(string $dir): ?string
+{
+    $dir = realpath($dir);
+    while (is_string($dir)) {
+        if (is_file($dir . '/peirce.lock') && is_file($dir . '/peirce')) {
+            return $dir;
+        }
+        $parent = dirname($dir);
+        $dir = $parent === $dir ? false : $parent;
+    }
+    return null;
+}
+
+/**
+ * Runs the project's own `peirce` with the same arguments, in place of this process: signals, exit code and
+ * terminal go to it directly.
+ *
+ * @param list<string> $args
+ */
+function cli_delegate(string $project, array $args): never
+{
+    pcntl_exec(PHP_BINARY, ['php-cli', $project . '/peirce', ...$args]); // PHP_BINARY is frankenphp
+    throw new RuntimeException("Could not run $project/peirce");
+}
+
+/**
+ * `peirce new <name> [--with module,…]`.
+ *
+ * @param list<string> $args
+ */
+function cli_new(array $args, string $root, string $cwd): int
+{
+    $usage = 'Usage: peirce new <name> [--with module,…]' . PHP_EOL;
+    $parsed = cli_new_args($args);
+    if (is_string($parsed)) {
+        fwrite(STDERR, $parsed . PHP_EOL . $usage);
+        return 2;
+    }
+    $available = cli_new_available_modules($root);
+    $unknown = array_diff($parsed['with'], $available);
+    $refusal = $unknown !== []
+        ? 'Unknown module: ' . implode(', ', $unknown) . ' (available: ' . implode(', ', $available) . ')'
+        : cli_new_refusal($root, $cwd, $parsed['name']);
+    if ($refusal !== null) {
+        fwrite(STDERR, $refusal . PHP_EOL);
+        return 1;
+    }
+    $modules = config_module_order($parsed['with'], static fn(string $m): array => config_module($root, $m));
+    $target = $cwd . '/' . $parsed['name'];
+    cli_new_write($target, cli_new_files($root, $parsed['name'], $modules));
+
+    $version = trim((string) file_get_contents($root . '/VERSION'));
+    $steps = ['cd ' . $parsed['name']];
+    $tailwind = cli_dev_find('tailwindcss', (string) getenv('PATH'));
+    if ($tailwind !== null) {
+        cli_new_css($tailwind, $target); // the pages link it: without it they fail, tests included
+    } else {
+        $steps[] = 'tailwindcss -i input.css -o public/css/style.css --minify   # Tailwind was not found in the PATH';
+    }
+    $steps[] = './peirce dev        # https://localhost:8443, emails on http://localhost:8025';
+    if (in_array('auth', $modules, true)) {
+        $steps[] = '# the first administrator, with ./peirce dev running (see docs: Seeds):';
+        $steps[] = 'APP_ENV=development MAIL_URL=smtp://localhost:1025 MAIL_FROM=noreply@localhost APP_URL=https://localhost:8443 \\';
+        $steps[] = '  ADMIN_EMAIL=you@example.com ./peirce seed';
+    }
+    $steps[] = 'git init && git add -A && git commit -m "New Peirce project"';
+    fwrite(STDOUT, sprintf(
+        "Created %s (Peirce %s), modules: %s\n\n%s\n",
+        $parsed['name'],
+        $version,
+        $modules === [] ? 'none' : implode(', ', $modules),
+        implode('', array_map(static fn(string $line): string => "  $line\n", $steps)),
+    ));
+    return 0;
+}
+
+/**
+ * The arguments of `peirce new`: the project's name and the modules of --with (--with=a,b or --with a,b),
+ * or an error message.
+ *
+ * @param list<string> $args
+ * @return array{name: string, with: list<string>}|string
+ */
+function cli_new_args(array $args): array|string
+{
+    $names = [];
+    $with = [];
+    for ($i = 0; $i < count($args); $i++) {
+        $arg = $args[$i];
+        if ($arg === '--with') {
+            $value = $args[++$i] ?? '';
+        } elseif (str_starts_with($arg, '--with=')) {
+            $value = substr($arg, 7);
+        } elseif (str_starts_with($arg, '-')) {
+            return "Unknown option: $arg";
+        } else {
+            $names[] = $arg;
+            continue;
+        }
+        $modules = array_map(trim(...), explode(',', $value));
+        if (in_array('', $modules, true)) {
+            return '--with needs a comma-separated list of modules';
+        }
+        $with = [...$with, ...$modules];
+    }
+    if (count($names) !== 1) {
+        return 'Give exactly one project name';
+    }
+    if (preg_match('/^[a-z][a-z0-9-]*$/', $names[0]) !== 1) {
+        return 'The project name must be lowercase letters, digits and dashes, starting with a letter: ' . $names[0];
+    }
+    return ['name' => $names[0], 'with' => array_values(array_unique($with))];
+}
+
+/**
+ * The modules the framework offers: the directories of modules/ with a manifest.
+ *
+ * @return list<string>
+ */
+function cli_new_available_modules(string $root): array
+{
+    $dirs = glob($root . '/modules/*/module.php');
+    $names = array_map(static fn(string $file): string => basename(dirname($file)), $dirs === false ? [] : $dirs);
+    sort($names);
+    return $names;
+}
+
+/**
+ * Why `peirce new` must not create $name from $cwd, or null: run from a project, inside a project or inside the
+ * framework's directory, or onto something that exists.
+ */
+function cli_new_refusal(string $root, string $cwd, string $name): ?string
+{
+    $framework = realpath($root);
+    $here = realpath($cwd);
+    return match (true) {
+        is_file($root . '/peirce.lock') => '`peirce new` runs from the framework, not from a project: use the global peirce (see README.md)',
+        $here === false => "Not a directory: $cwd",
+        cli_project_root($here) !== null => 'This directory is inside a Peirce project: run `peirce new` somewhere else',
+        $here === $framework || str_starts_with($here . '/', $framework . '/') => 'Run `peirce new` outside the framework\'s directory',
+        file_exists($here . '/' . $name) => "$name already exists",
+        default => null,
+    };
+}
+
+/**
+ * Every file of a new project: relative path => content and whether it is a framework file. Nothing is written.
+ *
+ * @param list<string> $modules in the order of PEIRCE_MODULES
+ * @return array<string, array{content: string, framework: bool}>
+ */
+function cli_new_files(string $root, string $name, array $modules): array
+{
+    $read = static fn(string $path): string => (string) file_get_contents($root . '/' . $path);
+    $files = [];
+    foreach (CLI_FRAMEWORK_PATHS as $path) {
+        foreach (cli_new_list($root, $path) as $file) {
+            $files[$file] = ['content' => $read($file), 'framework' => true];
+        }
+    }
+    $views = array_map(static fn(string $f): string => 'views/' . basename($f), glob($root . '/views/*.php') ?: []);
+    $paths = [...CLI_APP_PATHS, ...array_diff($views, CLI_FRAMEWORK_PATHS)];
+    foreach ($modules as $module) {
+        $paths = [...$paths, "modules/$module", "tests/modules/$module", "tests/fixtures/$module"];
+    }
+    foreach ($paths as $path) {
+        foreach (cli_new_list($root, $path) as $file) {
+            $files[$file] = ['content' => $read($file), 'framework' => false];
+        }
+    }
+
+    $generated = [
+        'app.php' => cli_new_app($read('app.php'), $name, $modules),
+        'public/robots.txt' => cli_new_robots($read('public/robots.txt'), cli_new_available_modules($root), $modules),
+        '.gitignore' => cli_new_gitignore($read('.gitignore')),
+        'README.md' => cli_new_readme($name),
+    ];
+    foreach ($generated as $file => $content) {
+        $files[$file] = ['content' => $content, 'framework' => false];
+    }
+
+    $framework = array_filter($files, static fn(array $f): bool => $f['framework']);
+    ksort($framework);
+    $files['peirce.lock'] = [
+        'content' => json_encode([
+            'version' => trim($read('VERSION')),
+            'files' => array_map(static fn(array $f): string => hash('sha256', $f['content']), $framework),
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n",
+        'framework' => false,
+    ];
+    ksort($files);
+    return $files;
+}
+
+/**
+ * The files under $path (a file or a directory, relative to $root), recursively and sorted; none if it does not exist.
+ *
+ * @return list<string>
+ */
+function cli_new_list(string $root, string $path): array
+{
+    if (is_file($root . '/' . $path)) {
+        return [$path];
+    }
+    if (!is_dir($root . '/' . $path)) {
+        return [];
+    }
+    $files = [];
+    foreach (array_diff(scandir($root . '/' . $path), ['.', '..']) as $entry) {
+        $files = [...$files, ...cli_new_list($root, $path . '/' . $entry)];
+    }
+    sort($files);
+    return $files;
+}
+
+/** The framework's app.php with the project's name and modules: comments and pages stay as they are. */
+function cli_new_app(string $app, string $name, array $modules): string
+{
+    $list = '[' . implode(', ', array_map(static fn(string $m): string => "'$m'", $modules)) . ']';
+    $app = preg_replace("/^const PEIRCE_APP = '[^']*';$/m", "const PEIRCE_APP = '$name';", $app, -1, $apps);
+    $app = preg_replace('/^const PEIRCE_MODULES = \[[^\]]*\];$/m', "const PEIRCE_MODULES = $list;", (string) $app, -1, $lists);
+    if ($apps !== 1 || $lists !== 1) {
+        throw new UnexpectedValueException('app.php must define PEIRCE_APP and PEIRCE_MODULES on one line each');
+    }
+    return $app;
+}
+
+/**
+ * robots.txt without the rules of the modules the project does not have: a rule whose path starts with
+ * a module's name is kept only if the module is in $modules.
+ *
+ * @param list<string> $available
+ * @param list<string> $modules
+ */
+function cli_new_robots(string $robots, array $available, array $modules): string
+{
+    $lines = array_filter(explode("\n", $robots), static function (string $line) use ($available, $modules): bool {
+        if (preg_match('#^(?:Allow|Disallow):\s*/([a-z0-9-]+)#i', $line, $match) !== 1) {
+            return true;
+        }
+        return !in_array($match[1], $available, true) || in_array($match[1], $modules, true);
+    });
+    return implode("\n", $lines);
+}
+
+/** The framework's .gitignore up to CLI_GITIGNORE_MARKER: the lines every project needs. */
+function cli_new_gitignore(string $gitignore): string
+{
+    $end = strpos($gitignore, CLI_GITIGNORE_MARKER);
+    if ($end === false) {
+        throw new UnexpectedValueException('.gitignore has no line starting with ' . CLI_GITIGNORE_MARKER);
+    }
+    return rtrim(substr($gitignore, 0, $end)) . "\n";
+}
+
+/** A short README for the new project. */
+function cli_new_readme(string $name): string
+{
+    return <<<MD
+        # $name
+
+        A Peirce application: FrankenPHP, SQLite, Tailwind 4, htmx 4.
+
+        ## Development
+
+        Requirements: FrankenPHP, the Tailwind CSS standalone CLI (v4) and, for emails, Mailpit.
+
+        ```sh
+        ./peirce dev     # https://localhost:8443, emails on http://localhost:8025; Ctrl+C stops everything
+        ./peirce test
+        ./peirce help
+        ```
+
+        `app.php` says what the application is: name, modules, pages. Configuration that changes between deploys is in
+        environment variables. Framework files (listed in `peirce.lock`) are not edited by hand.
+
+        MD;
+}
+
+/**
+ * Builds public/css/style.css of the project in $target with the Tailwind CLI. Throws with Tailwind's output if it fails.
+ */
+function cli_new_css(string $tailwind, string $target): void
+{
+    $process = proc_open(
+        [$tailwind, '-i', $target . '/input.css', '-o', $target . '/public/css/style.css', '--minify'],
+        [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+        $pipes,
+        $target,
+    );
+    $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    if (proc_close($process) !== 0) {
+        throw new RuntimeException("Tailwind could not build public/css/style.css:\n$output");
+    }
+}
+
+/**
+ * Writes the files of a new project into $target, which must not exist. `peirce` is made executable.
+ *
+ * @param array<string, array{content: string, framework: bool}> $files
+ */
+function cli_new_write(string $target, array $files): void
+{
+    if (file_exists($target)) {
+        throw new RuntimeException("$target already exists");
+    }
+    foreach ($files as $path => $file) {
+        $dir = dirname($target . '/' . $path);
+        if (!is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+        file_put_contents($target . '/' . $path, $file['content']);
+    }
+    chmod($target . '/peirce', 0755);
+}
+

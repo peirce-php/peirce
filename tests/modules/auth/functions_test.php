@@ -33,8 +33,8 @@ $user = static function (PDO $pdo, string $email, string $hash, ?int $disabledAt
     return db_last_id($pdo);
 };
 
-/** Ranges of a few known passwords (tests/fixtures/pwned): "password" is breached, the two long sentences are not. */
-$pwned = 'file://' . config_root() . '/tests/fixtures/pwned/{prefix}.txt';
+/** Ranges of a few known passwords (tests/fixtures/auth/pwned): "password" is breached, the two long sentences are not. */
+$pwned = 'file://' . config_root() . '/tests/fixtures/auth/pwned/{prefix}.txt';
 $now = 1_800_000_000;
 
 $policy = [

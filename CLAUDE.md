@@ -66,7 +66,7 @@ app.php                 the project's configuration (D35): PEIRCE_APP, PEIRCE_MO
 bootstrap.php           the only place with side effects: loads lib/ and app.php, then the modules in PEIRCE_MODULES (D24), registers the error handlers
 lib/                    framework libraries: function definitions only; lib/css/peirce.css the framework styles
 peirce                  project CLI (D10), commands in lib/cli.php
-modules/<name>/         functions.php (loaded by the bootstrap), index.php (pages under /<name>), views/, migrations/, seeds/
+modules/<name>/         functions.php (loaded by the bootstrap), index.php (pages under /<name>), module.php (manifest, D38), views/, migrations/, seeds/
 views/                  core pages; _layout.php is the default layout, _head.php the <head> shared by every layout
 input.css               Tailwind source of the application: imports lib/css/peirce.css; public/css/style.css is generated, never edit it by hand
 Caddyfile.dev           development configuration (D13); production Caddyfile *
@@ -80,9 +80,9 @@ dev/hot-reload/         hot reload JS client, third-party, development only (D14
 ### Framework files and application files (D34, D35)
 
 A generated project gets two kinds of files. *Framework files* are never edited in a project and a future `peirce update`
-replaces them: `lib/` (with `lib/css/peirce.css`), `peirce`, `bootstrap.php`, `public/index.php`, `public/js/htmx.min.js`,
+replaces them: `VERSION`, `lib/` (with `lib/css/peirce.css`), `peirce`, `bootstrap.php`, `public/index.php`, `public/js/htmx.min.js`,
 core `migrations/`, `views/_head.php`, `views/styleguide.php`, `views/hello.php`, `dev/hot-reload/`.
-*Application files* belong to the project: `app.php`, `modules/`, `seeds/`, the other `views/`, `input.css`, `public/favicon.svg`,
+*Application files* belong to the project: `app.php`, `modules/`, `seeds/`, `tests/views/`, the other `views/`, `input.css`, `public/favicon.svg`,
 `public/robots.txt`, `Caddyfile.dev`.
 Keep project-specific choices out of framework files: if a framework file needs a project value, it reads it from `app.php`
 or from the environment.

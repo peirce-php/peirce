@@ -252,6 +252,10 @@ function test_http_server(): array
     }
 
     $root = config_root();
+    if (!is_file($root . '/public/css/style.css')) {
+        // Every page links it (view_asset()): without it each request would be a 500, and each test a puzzling failure.
+        throw new RuntimeException('public/css/style.css is missing: build it with `tailwindcss -i input.css -o public/css/style.css --minify`');
+    }
     $port = test_free_port();
     // Everything in a temporary directory: database, log and Caddy's data (otherwise Caddy would write
     // its config autosave and storage to ~/.config and ~/.local/share, the ones used in development).
@@ -259,20 +263,20 @@ function test_http_server(): array
     mkdir($dir, 0700);
     $db = $dir . '/test.sqlite';
     $log = $dir . '/server.log';
+    // The modules' own test variables (module.php, D38) come before the core ones, which they cannot override.
+    $moduleEnv = array_merge(...array_map(static fn(string $m): array => config_module($root, $m)['test_env'], PEIRCE_MODULES));
     $env = [
         ...getenv(),
+        ...$moduleEnv,
         'PEIRCE_ADDRESS' => "http://127.0.0.1:$port",
         'PEIRCE_ADMIN' => 'off',
         'DB_PATH' => $db,
         'APP_URL' => "http://127.0.0.1:$port",
         // Development, like Caddyfile.dev: the tests use the styleguide and the htmx demo. Production is tested with test_php().
         'APP_ENV' => 'development',
-        // Emails go to the log, where tests read them; breached passwords come from a fixture, not the network.
+        // Emails go to the log, where tests read them.
         'MAIL_URL' => 'log://',
         'MAIL_FROM' => 'noreply@peirce.test',
-        'AUTH_PWNED_URL' => 'file://' . $root . '/tests/fixtures/pwned/{prefix}.txt',
-        // The widest comment mode, so every path of the blog can be tested; the others are tested with test_php().
-        'BLOG_COMMENTS' => 'everyone',
         'XDG_CONFIG_HOME' => $dir,
         'XDG_DATA_HOME' => $dir,
     ];

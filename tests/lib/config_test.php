@@ -101,4 +101,54 @@ return [
         test_assert_same(ucfirst(str_replace('-', ' ', PEIRCE_APP)), $name(''));
         test_assert_same('My Blog', $name('My Blog'));
     },
+
+    'config_module reads the manifests of the modules' => static function (): void {
+        test_assert_same(['requires' => ['auth', 'dashboard'], 'test_env' => ['BLOG_COMMENTS' => 'everyone']], config_module(config_root(), 'blog'));
+        test_assert_same(['requires' => ['auth'], 'test_env' => []], config_module(config_root(), 'dashboard'));
+        foreach (PEIRCE_MODULES as $module) {
+            test_assert_true(is_array(config_module(config_root(), $module)), "$module has a manifest");
+        }
+    },
+
+    'config_module refuses a missing or invalid manifest' => static function (): void {
+        $root = sys_get_temp_dir() . '/peirce-test-' . bin2hex(random_bytes(6));
+        $write = static function (string $name, string $code) use ($root): void {
+            mkdir("$root/modules/$name", 0700, true);
+            file_put_contents("$root/modules/$name/module.php", "<?php\n\nreturn $code;\n");
+        };
+        try {
+            $write('empty', '[]');
+            test_assert_same(['requires' => [], 'test_env' => []], config_module($root, 'empty'), 'both keys are optional');
+            $write('scalar', "'auth'");
+            $write('unknown-key', "['requires' => [], 'routes' => []]");
+            $write('not-list', "['requires' => ['a' => 'auth']]");
+            $write('bad-name', "['requires' => ['Auth']]");
+            $write('itself', "['requires' => ['itself']]");
+            $write('bad-env', "['test_env' => ['lower' => 'x']]");
+            $write('env-value', "['test_env' => ['X' => 1]]");
+            foreach (['missing', '../x', 'scalar', 'unknown-key', 'not-list', 'bad-name', 'itself', 'bad-env', 'env-value'] as $name) {
+                test_assert_throws(UnexpectedValueException::class, static fn() => config_module($root, $name), $name);
+            }
+        } finally {
+            test_remove_dir($root);
+        }
+    },
+
+    'config_module_order adds the required modules, each after what it needs' => static function (): void {
+        $requires = ['auth' => [], 'dashboard' => ['auth'], 'blog' => ['auth', 'dashboard'], 'shop' => ['auth'], 'gallery' => []];
+        $manifest = static fn(string $m): array => ['requires' => $requires[$m] ?? throw new UnexpectedValueException("Unknown module: $m"), 'test_env' => []];
+        test_assert_same([], config_module_order([], $manifest));
+        test_assert_same(['auth', 'dashboard', 'blog'], config_module_order(['blog'], $manifest));
+        test_assert_same(['auth', 'dashboard', 'blog'], config_module_order(['blog', 'auth', 'dashboard'], $manifest));
+        test_assert_same(['gallery', 'auth', 'shop', 'dashboard', 'blog'], config_module_order(['gallery', 'shop', 'blog'], $manifest));
+        test_assert_throws(UnexpectedValueException::class, static fn() => config_module_order(['nope'], $manifest));
+        $cycle = static fn(string $m): array => ['requires' => ['a' => ['b'], 'b' => ['a']][$m], 'test_env' => []];
+        $e = test_assert_throws(UnexpectedValueException::class, static fn() => config_module_order(['a'], $cycle));
+        test_assert_contains('a → b → a', $e->getMessage());
+    },
+
+    'the modules of app.php are in the order their manifests require' => static function (): void {
+        test_assert_same(PEIRCE_MODULES, config_module_order(PEIRCE_MODULES, static fn(string $m): array => config_module(config_root(), $m)));
+    },
 ];
+

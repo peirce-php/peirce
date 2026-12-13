@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /*
  * Pages of the auth module over HTTP (D16, D28). The test server sends emails to its log (MAIL_URL=log://)
- * and looks breached passwords up in tests/fixtures/pwned: "password" is breached, the long sentences are not.
+ * and looks breached passwords up in tests/fixtures/auth/pwned: "password" is breached, the long sentences are not.
  */
 
 $db = static fn(): PDO => db_connect(test_http_server()['db']);
@@ -95,7 +95,7 @@ return [
         foreach (['/auth/login' => 'Log in', '/auth/register' => 'Create an account', '/auth/password-reset' => 'Reset your password'] as $path => $title) {
             $response = test_http('GET', $path);
             test_assert_same(200, $response['status'], $path);
-            test_assert_contains("<title>$title · Peirce</title>", $response['body']);
+            test_assert_contains('<title>' . e(view_title($title)) . '</title>', $response['body']);
             test_assert_contains('<meta name="description"', $response['body']);
             test_assert_contains('name="_csrf"', $response['body'], 'forms carry the CSRF token');
         }

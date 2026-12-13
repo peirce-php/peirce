@@ -10,6 +10,8 @@ modules/           modules (see modules.md): functions, pages, views, migrations
 views/             core pages; _layout.php is the layout, _head.php the start of every page (shared by the layouts),
                    403.php, 404.php, 429.php and 500.php the error pages
 peirce             project CLI
+VERSION            the framework's version
+peirce.lock        in a generated project: the framework's version and the SHA-256 of every framework file
 migrations/        core database migrations (numbered SQL files)
 seeds/             the application's seeds (see seeds.md)
 tests/             tests, mirroring the structure of the code
@@ -43,10 +45,10 @@ overwrites them.
 | Framework | Application |
 |-----------|-------------|
 | `lib/` (with `lib/css/peirce.css`), `peirce`, `bootstrap.php` | `app.php` |
-| `public/index.php`, `public/js/htmx.min.js` | `modules/` (as starter kits are: copied, then the project's) |
+| `VERSION`, `public/index.php`, `public/js/htmx.min.js` | `modules/` (as starter kits are: copied, then the project's) |
 | core `migrations/` | `views/home.php`, `about.php`, `_layout.php`, the error pages, `_email.php`, `seeds/` |
 | `views/_head.php`, `views/styleguide.php`, `views/hello.php` | `input.css`, `public/favicon.svg`, `public/robots.txt` |
-| `dev/hot-reload/` | `Caddyfile.dev` |
+| `dev/hot-reload/` | `Caddyfile.dev`, `tests/` |
 
 To change a style, override it in `input.css`; to change a page, edit the application's views. If you need to change a
 framework file, the framework probably needs a new option: say so upstream.

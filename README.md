@@ -3,6 +3,16 @@
 A minimal, opinionated PHP framework: no Composer, no classes, just functions and modern PHP 8.6.
 Stack: FrankenPHP, SQLite, Tailwind 4, htmx 4. Documentation: [docs/](docs/index.md).
 
+## Installation
+
+```sh
+git clone <peirce repository> ~/.peirce
+ln -s ~/.peirce/peirce ~/.local/bin/peirce
+peirce new myblog --with blog     # see docs/cli.md
+```
+
+Updating the framework is `git pull` in `~/.peirce`. Inside a project, `peirce <command>` runs the project's own `./peirce`.
+
 ## Development requirements
 
 Three standalone binaries, no package manager:

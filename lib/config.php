@@ -99,3 +99,60 @@ function config_pages(array $pages, array $modules): array
     return $pages;
 }
 
+/**
+ * The manifest of a module (D38): modules/<name>/module.php returns ['requires' => list of modules it needs,
+ * 'test_env' => environment variables of the test server]. Both keys may be left out. Read by the CLI, never by
+ * requests. A missing file or a wrong value throws.
+ *
+ * @return array{requires: list<string>, test_env: array<string, string>}
+ */
+function config_module(string $root, string $name): array
+{
+    $file = $root . '/modules/' . $name . '/module.php';
+    if (preg_match('/^[a-z][a-z0-9-]*$/', $name) !== 1 || !is_file($file)) {
+        throw new UnexpectedValueException("Module without a manifest: modules/$name/module.php");
+    }
+    $manifest = (static fn(string $__file): mixed => require $__file)($file);
+    $unknown = is_array($manifest) ? array_diff(array_keys($manifest), ['requires', 'test_env']) : [];
+    $requires = is_array($manifest) ? ($manifest['requires'] ?? []) : null;
+    $env = is_array($manifest) ? ($manifest['test_env'] ?? []) : null;
+    $valid = $unknown === []
+        && is_array($requires) && array_is_list($requires)
+        && array_all($requires, static fn(mixed $r): bool => is_string($r) && $r !== $name && preg_match('/^[a-z][a-z0-9-]*$/', $r) === 1)
+        && is_array($env)
+        && array_all($env, static fn(mixed $v, mixed $k): bool => is_string($k) && preg_match('/^[A-Z][A-Z0-9_]*$/', $k) === 1 && is_string($v));
+    if (!$valid) {
+        throw new UnexpectedValueException("Invalid manifest: modules/$name/module.php (requires: list of modules, test_env: NAME => string)");
+    }
+    return ['requires' => $requires, 'test_env' => $env];
+}
+
+/**
+ * $modules with every module they require, each after the modules it needs: the order of PEIRCE_MODULES (D24, D38).
+ * Modules keep the order given where the requirements allow it. A cycle or an unknown module throws.
+ *
+ * @param list<string> $modules
+ * @param callable(string): array{requires: list<string>, test_env: array<string, string>} $manifest
+ * @return list<string>
+ */
+function config_module_order(array $modules, callable $manifest): array
+{
+    $order = [];
+    $visit = static function (string $module, array $path) use (&$visit, &$order, $manifest): void {
+        if (in_array($module, $order, true)) {
+            return;
+        }
+        if (in_array($module, $path, true)) {
+            throw new UnexpectedValueException('Modules require each other: ' . implode(' → ', [...$path, $module]));
+        }
+        foreach ($manifest($module)['requires'] as $required) {
+            $visit($required, [...$path, $module]);
+        }
+        $order[] = $module;
+    };
+    foreach ($modules as $module) {
+        $visit($module, []);
+    }
+    return $order;
+}
+

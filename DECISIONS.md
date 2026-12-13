@@ -157,7 +157,7 @@ The framework is meant for a public, international audience: code, identifiers, 
 user-facing and CLI messages, test descriptions, `docs/` and the project documents
 (CLAUDE.md, PRD, DECISIONS, TODO) are written in English.
 
-## D18 — `peirce new` chooses the modules to copy
+## D18 — `peirce new` chooses the modules to copy (superseded by D38: `--with` and module manifests)
 
 `peirce new <name>` creates a project with the core and, optionally, a ready-made set of modules:
 
@@ -468,10 +468,10 @@ The split of every file:
 | Framework | Application |
 |-----------|-------------|
 | `lib/`, `lib/css/peirce.css`, `peirce`, `bootstrap.php` | `app.php` |
-| `public/index.php`, `public/js/htmx.min.js` | `modules/<chosen>/` and `tests/modules/<chosen>/` |
+| `VERSION`, `public/index.php`, `public/js/htmx.min.js` | `modules/<chosen>/`, `tests/modules/<chosen>/`, `tests/fixtures/<chosen>/` |
 | core `migrations/` | `views/home.php`, `about.php`, `_layout.php`, `403.php`, `404.php`, `429.php`, `500.php`, `_email.php` |
 | `views/_head.php`, `views/styleguide.php`, `views/hello.php` | `input.css`, `public/favicon.svg`, `public/robots.txt`, `Caddyfile.dev` (later the production `Caddyfile`) |
-| `dev/hot-reload/` | `seeds/`, `.gitignore`, a short `README.md`, `tests/fixtures/pwned/` (with auth) |
+| `dev/hot-reload/` | `seeds/`, `tests/views/`, `.gitignore`, a short `README.md` |
 
 Not copied by `peirce new`: `docs/`, `DECISIONS.md`, `PRD.md`, `TODO.md`, `CLAUDE.md`, the framework's own tests and
 fixtures. A generated project will record the framework version and the checksum of every framework file
@@ -518,3 +518,39 @@ The four Lighthouse items left from D13.
   The deploy (later `peirce deploy`) runs `peirce migrate` and then `peirce seed`.
 - **`peirce dev` does not seed**: it would need `ADMIN_EMAIL` before the environment can start. Seeding is one
   explicit command.
+
+## D38 — `peirce new`: modules with manifests, `VERSION`, the global `peirce` passes commands to the project
+
+- **Where the files come from**: for now `peirce new` copies from the framework's clone, which is a working project
+  itself: its application files (`views/home.php`, `about.php`, the layout…) are the starting point of every new
+  project, so they are tested here and there is a single copy. Later the files will come from Peirce's GitHub
+  (a release of the given `VERSION`). So `about.php` is a static page: a starting point cannot read a table that
+  a new project does not have.
+- **`--with module,…`, not one flag per module** (supersedes D18): with ten modules, fixed flags along a chain would not
+  scale. Each module has a manifest, `modules/<name>/module.php`, returning `['requires' => [...], 'test_env' => [...]]`.
+  `peirce new myblog --with blog` adds what blog requires and writes `PEIRCE_MODULES` in an order where every module
+  comes after what it needs (`config_module_order()`); a cycle or an unknown module stops it. The manifest is read by
+  the CLI only, never by requests.
+- **Test variables belong to the modules**: the test server took `AUTH_PWNED_URL` and `BLOG_COMMENTS` from
+  `lib/test.php`, a framework file, against D35. Now each module declares them in `test_env`, and the server collects
+  them from the modules in `PEIRCE_MODULES`; core variables win. A module's fixtures live in `tests/fixtures/<module>/`
+  and are copied with it.
+- **`VERSION`**, a framework file, is the framework's version; `peirce.lock` records it with the SHA-256 of every
+  framework file. Not `git describe`: it would need git at runtime and fail on a downloaded archive. Git tags use the
+  same number.
+- **No `git init`**: `peirce new` prints the commands; the repository is the developer's.
+- **The global `peirce` passes commands to the project, as `rails` does**: run inside a project (a directory with
+  `peirce.lock`, or below one), every command but `new` is run by the project's own `./peirce` (`pcntl_exec()`, so
+  signals and the exit code go straight to it). Outside a project the global `peirce` works on its own directory, the
+  framework's clone. `new` refuses to run from a project, inside a project, inside the framework's directory, or onto
+  an existing path.
+- **The CSS is built by `new`** with Tailwind, when it is in the `PATH`: every page links `public/css/style.css`
+  (`view_asset()`), so without it every page is a 500. For the same reason the test server refuses to start without it,
+  with the command to build it.
+- **What is copied** (D35): the framework files as they are; the application files `input.css`, `Caddyfile.dev`,
+  `public/favicon.svg`, `seeds/`, the views that are not framework files, `tests/views/` (a starting test of the core
+  pages) and, for each module, `modules/<m>/`, `tests/modules/<m>/`, `tests/fixtures/<m>/`. Written: `app.php` (this
+  repository's, with the project's name and modules), `public/robots.txt` without the rules of the modules left out,
+  `.gitignore` without the lines of the framework repository, a short `README.md`, `peirce.lock`.
+- **Tested for real**: the framework's tests generate a project for each module in a temporary directory and run the
+  project's own tests there, each module in the smallest project that has it.
