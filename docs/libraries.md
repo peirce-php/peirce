@@ -377,6 +377,15 @@ requests have no layout, so they need neither.
 | `view_description(?string $description): string` | the description; throws if it is missing or blank |
 | `view_site_name(): string` | `APP_NAME`, or the project's name (`PEIRCE_APP`: `my-blog` → `My blog`) |
 | `view_render(string $file, array $vars = []): string` | the output of a view file that sees only `$vars`, not the caller's variables |
+| `view_asset(string $path): string` | `"$path?v=<mtime>"` for a file in `public/`; throws if the file is missing or the path leaves `public/` |
+
+`view_asset()` is how a page links a static file. `Caddyfile.dev` caches `/css/*` and `/js/*` for a year (`immutable`),
+so their URLs must change when the files change: the version is the file's modification time.
+
+```php
+<link rel="stylesheet" href="<?= e(view_asset('/css/style.css')) ?>">
+<script src="<?= e(view_asset('/js/htmx.min.js')) ?>" defer></script>
+```
 
 `view_render()` is for partials, such as a list row that is part of a page and also sent alone to htmx:
 

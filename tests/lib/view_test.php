@@ -16,6 +16,18 @@ return [
         test_assert_same('About · My Blog', $run['stdout'], $run['stderr']);
     },
 
+    'view_asset versions a file of public/ with its modification time' => static function (): void {
+        $file = config_root() . '/public/js/htmx.min.js';
+        test_assert_same('/js/htmx.min.js?v=' . filemtime($file), view_asset('/js/htmx.min.js'));
+        test_assert_same('/favicon.svg?v=' . filemtime(config_root() . '/public/favicon.svg'), view_asset('/favicon.svg'));
+    },
+
+    'view_asset refuses missing files and paths outside public/' => static function (): void {
+        foreach (['/js/missing.js', 'js/htmx.min.js', '//evil.test/x.js', '/../app.php', '/js/../../app.php', 'https://evil.test/x.js', '/', '/js'] as $path) {
+            test_assert_throws(InvalidArgumentException::class, static fn() => view_asset($path), $path);
+        }
+    },
+
     'a missing title or description is a bug' => static function (): void {
         foreach ([null, '', '   '] as $missing) {
             test_assert_throws(LogicException::class, static fn() => view_title($missing));

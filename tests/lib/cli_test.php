@@ -120,7 +120,7 @@ return [
         $plan = cli_dev_plan('/app', '/bin/frankenphp', ['tailwindcss' => '/bin/tailwindcss', 'mailpit' => '/bin/mailpit'], []);
         test_assert_same([
             'php' => ['/bin/frankenphp', 'run', '--config', '/app/Caddyfile.dev'],
-            'css' => ['/bin/tailwindcss', '-i', '/app/input.css', '-o', '/app/public/css/style.css', '--watch'],
+            'css' => ['/bin/tailwindcss', '-i', '/app/input.css', '-o', '/app/public/css/style.css', '--watch', '--minify'],
             'mail' => ['/bin/mailpit', '--listen', '127.0.0.1:8025', '--smtp', '127.0.0.1:1025'],
         ], $plan['processes']);
         test_assert_same(

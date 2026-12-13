@@ -18,7 +18,8 @@ The development environment, in one terminal:
 
 1. applies the pending migrations (as `peirce migrate`);
 2. starts FrankenPHP with `Caddyfile.dev` on `https://localhost:8443` (hot reload included, D14);
-3. starts Tailwind in watch mode, which rebuilds `public/css/style.css` from `input.css`;
+3. starts Tailwind in watch mode, which rebuilds `public/css/style.css` from `input.css`, minified as in production
+   (Lighthouse is measured in development, D13);
 4. starts Mailpit on `127.0.0.1` (SMTP `1025`, emails on `http://localhost:8025`), if it is installed.
 
 ```sh

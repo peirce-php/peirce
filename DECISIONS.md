@@ -470,10 +470,28 @@ The split of every file:
 | `lib/`, `lib/css/peirce.css`, `peirce`, `bootstrap.php` | `app.php` |
 | `public/index.php`, `public/js/htmx.min.js` | `modules/<chosen>/` and `tests/modules/<chosen>/` |
 | core `migrations/` | `views/home.php`, `about.php`, `_layout.php`, `403.php`, `404.php`, `429.php`, `500.php`, `_email.php` |
-| `views/_head.php`, `views/styleguide.php`, `views/hello.php` | `input.css`, `Caddyfile.dev` (later the production `Caddyfile`) |
+| `views/_head.php`, `views/styleguide.php`, `views/hello.php` | `input.css`, `public/favicon.svg`, `public/robots.txt`, `Caddyfile.dev` (later the production `Caddyfile`) |
 | `dev/hot-reload/` | `.gitignore`, a short `README.md`, `tests/fixtures/pwned/` (with auth) |
 
 Not copied by `peirce new`: `docs/`, `DECISIONS.md`, `PRD.md`, `TODO.md`, `CLAUDE.md`, the framework's own tests and
 fixtures. A generated project will record the framework version and the checksum of every framework file
 (`peirce.lock`), so an update knows where it starts from and warns about framework files changed by hand.
 
+
+## D36 — Assets: versioned URLs, deferred htmx, minified CSS, favicon and robots.txt
+
+The four Lighthouse items left from D13.
+
+- **Versioned URLs**: `view_asset('/js/htmx.min.js')` gives `/js/htmx.min.js?v=<mtime>`. One function for every
+  static file, instead of a `filemtime()` written by hand for the CSS only: htmx had a year of `immutable` cache and
+  a fixed URL, so an htmx update would not have reached the browsers. The version is the modification time, not a
+  hash: it costs a `stat`, not a read of the file, on every page. A missing file throws, as a missing title does.
+- **`defer` on htmx**: the script no longer blocks rendering. htmx starts on `DOMContentLoaded`, which comes after
+  deferred scripts, so nothing changes for `hx-*` attributes.
+- **`--minify` in development too**: Lighthouse is measured in development (D13), so `peirce dev` builds the same CSS
+  as production. Readable CSS is in the browser's dev tools anyway, and the sources are `input.css` and `lib/css/peirce.css`.
+- **Favicon and `robots.txt`** are application files (D35): each project has its own icon and its own crawling rules.
+  The favicon is an SVG (one file, every size, no `/favicon.ico` request when a `<link rel="icon">` is present). It is
+  linked with `view_asset()` but not cached as `immutable`: a browser may still ask for `/favicon.svg` without a version.
+  `robots.txt` disallows the pages behind login (`/auth/`, `/dashboard`, `/blog/dashboard`); it is not a security
+  measure, authorization is.

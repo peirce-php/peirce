@@ -59,9 +59,9 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 
 ## Quality
 
-- [ ] htmx script with `defer`, CSS with `--minify`
-- [ ] Versioned URL for `htmx.min.js` too (needed with long asset caching, D13)
-- [ ] Favicon and `robots.txt`
+- [x] htmx script with `defer`, CSS with `--minify` (in development too) (D36)
+- [x] Versioned URL for every asset: `view_asset()` (D36)
+- [x] Favicon and `robots.txt` (D36)
 - [x] Remove the `onclick` handlers from `views/styleguide.php`: CSS-only theme switch
       (radio + `html:has(...:checked)`, not persistent: the styleguide is only a demo)
 

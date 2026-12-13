@@ -1,0 +1,5 @@
+# Crawlers: everything public is allowed. Pages behind login are not worth crawling.
+User-agent: *
+Disallow: /auth/
+Disallow: /dashboard
+Disallow: /blog/dashboard

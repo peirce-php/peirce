@@ -91,6 +91,23 @@ return [
         test_assert_same('public, max-age=31536000, immutable', $response['headers']['cache-control'] ?? null);
     },
 
+    'the head loads htmx with defer and every asset with a versioned URL' => static function (): void {
+        $body = test_http('GET', '/')['body'];
+        test_assert_true(preg_match('#<script src="/js/htmx\.min\.js\?v=\d+" defer></script>#', $body) === 1, 'htmx deferred and versioned');
+        test_assert_true(preg_match('#<link rel="stylesheet" href="/css/style\.css\?v=\d+">#', $body) === 1, 'CSS versioned');
+        test_assert_true(preg_match('#<link rel="icon" href="/favicon\.svg\?v=\d+" type="image/svg\+xml">#', $body) === 1, 'favicon');
+    },
+
+    'favicon and robots.txt are served' => static function (): void {
+        $favicon = test_http('GET', '/favicon.svg');
+        test_assert_same(200, $favicon['status']);
+        test_assert_contains('image/svg+xml', $favicon['headers']['content-type'] ?? '');
+        $robots = test_http('GET', '/robots.txt');
+        test_assert_same(200, $robots['status']);
+        test_assert_contains('text/plain', $robots['headers']['content-type'] ?? '');
+        test_assert_contains('Disallow: /dashboard', $robots['body']);
+    },
+
     '/about reads the database and escapes the output' => static function (): void {
         $body = test_http('GET', '/about')['body'];
         test_assert_contains('<p>1 - Ada</p>', $body);

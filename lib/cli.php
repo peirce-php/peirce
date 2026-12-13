@@ -125,7 +125,7 @@ function cli_dev_plan(string $root, string $frankenphp, array $binaries, array $
     $processes = [
         'php' => [$frankenphp, 'run', '--config', $root . '/Caddyfile.dev'],
         // Without "=always" Tailwind stops when its stdin closes, so it never outlives peirce dev.
-        'css' => [$binaries['tailwindcss'], '-i', $root . '/input.css', '-o', $root . '/public/css/style.css', '--watch'],
+        'css' => [$binaries['tailwindcss'], '-i', $root . '/input.css', '-o', $root . '/public/css/style.css', '--watch', '--minify'],
     ];
     $notices = [];
     if ($binaries['mailpit'] !== null) {

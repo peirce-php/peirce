@@ -58,3 +58,19 @@ function view_render(string $file, array $vars = []): string
     }
     return ob_get_clean();
 }
+
+/**
+ * Versioned URL of a file in public/: "/js/htmx.min.js?v=<mtime>". The version changes when the file changes,
+ * so assets can be cached forever (Caddyfile) and a deploy is still seen at once. A missing file is a bug: it throws.
+ */
+function view_asset(string $path): string
+{
+    if (!preg_match('#^/[A-Za-z0-9_-][A-Za-z0-9._/-]*$#', $path) || str_contains($path, '..') || str_contains($path, '//')) {
+        throw new InvalidArgumentException("Not a path inside public/: $path");
+    }
+    $file = config_root() . '/public' . $path;
+    if (!is_file($file)) {
+        throw new InvalidArgumentException("Asset not found: $path");
+    }
+    return $path . '?v=' . filemtime($file);
+}

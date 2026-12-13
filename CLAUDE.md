@@ -34,7 +34,7 @@ Development requirements are listed in [README.md](README.md): keep it in sync w
 ```sh
 ./peirce dev                                                   # development: FrankenPHP + Tailwind watch + Mailpit, after migrating
 frankenphp run --config Caddyfile.dev                          # development server alone: https://localhost:8443, hot reload
-tailwindcss -i ./input.css -o ./public/css/style.css --watch   # CSS in development
+tailwindcss -i ./input.css -o ./public/css/style.css --watch --minify  # CSS in development (minified: Lighthouse is measured here)
 tailwindcss -i ./input.css -o ./public/css/style.css --minify  # production CSS
 mailpit                                                        # catches emails in development: MAIL_URL=smtp://localhost:1025, UI on :8025
 frankenphp php-cli script.php                                  # run PHP from the CLI
@@ -80,7 +80,8 @@ dev/hot-reload/         hot reload JS client, third-party, development only (D14
 A generated project gets two kinds of files. *Framework files* are never edited in a project and a future `peirce update`
 replaces them: `lib/` (with `lib/css/peirce.css`), `peirce`, `bootstrap.php`, `public/index.php`, `public/js/htmx.min.js`,
 core `migrations/`, `views/_head.php`, `views/styleguide.php`, `views/hello.php`, `dev/hot-reload/`.
-*Application files* belong to the project: `app.php`, `modules/`, the other `views/`, `input.css`, `Caddyfile.dev`.
+*Application files* belong to the project: `app.php`, `modules/`, the other `views/`, `input.css`, `public/favicon.svg`,
+`public/robots.txt`, `Caddyfile.dev`.
 Keep project-specific choices out of framework files: if a framework file needs a project value, it reads it from `app.php`
 or from the environment.
 

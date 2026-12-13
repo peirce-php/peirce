@@ -16,8 +16,9 @@ declare(strict_types=1);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= e(view_title($g_title ?? null)) ?></title>
     <meta name="description" content="<?= e(view_description($g_description ?? null)) ?>">
-    <link rel="stylesheet" href="/css/style.css?v=<?= filemtime(dirname(__DIR__) . '/public/css/style.css') ?>">
-    <script src="/js/htmx.min.js"></script>
+    <link rel="icon" href="<?= e(view_asset('/favicon.svg')) ?>" type="image/svg+xml">
+    <link rel="stylesheet" href="<?= e(view_asset('/css/style.css')) ?>">
+    <script src="<?= e(view_asset('/js/htmx.min.js')) ?>" defer></script>
     <?php if (isset($_SERVER['FRANKENPHP_HOT_RELOAD'])): /* development only, D14 */ ?>
     <meta name="frankenphp-hot-reload:url" content="<?= htmlspecialchars($_SERVER['FRANKENPHP_HOT_RELOAD']) ?>">
     <script type="module" src="/_dev/hot-reload/index.js"></script>
