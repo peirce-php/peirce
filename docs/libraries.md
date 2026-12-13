@@ -15,13 +15,24 @@ of the Caddyfile's `env` directive), then in the process environment. An empty s
 With no value and no default it throws `RuntimeException`: missing configuration is never hidden.
 
 ```php
-$path = config_get('DB_PATH', config_root() . '/database.sqlite');
+$path = config_get('DB_PATH', config_root() . '/' . PEIRCE_APP . '.sqlite');
 $key = config_get('APP_KEY'); // required
 ```
 
 ### `config_root(): string`
 
-Project root (the directory that contains `bootstrap.php`).
+Project root (the directory that contains `bootstrap.php` and `app.php`).
+
+### `config_app(string $name): string`
+
+Returns `$name` (`PEIRCE_APP`) after checking it: lowercase letters, digits and dashes, starting with a letter, since it
+names the database file. Otherwise it throws `LogicException`. The bootstrap calls it.
+
+### `config_pages(array $pages, array $modules): array`
+
+Returns `$pages` (`PEIRCE_PAGES`: path => file in `views/`) after checking it: each path is `/` or lowercase segments
+(`/legal/privacy`), each file a `.php` name directly in `views/`, and no path starts with the name of a module in
+`$modules`, which would take it. Otherwise it throws `LogicException`. The bootstrap calls it.
 
 ### `config_is_development(): bool`
 
@@ -249,7 +260,7 @@ if (http_method() === 'POST') {
 }
 ```
 
-In the form, mark the field and show its message (the styles are in `input.css`):
+In the form, mark the field and show its message (the styles are in `lib/css/peirce.css`):
 
 ```php
 <input id="email" name="email" type="email" value="<?= e(validate_string($_POST, 'email')) ?>"
@@ -364,7 +375,7 @@ requests have no layout, so they need neither.
 |----------|--------------|
 | `view_title(?string $title): string` | `"$title · site name"`; throws if the title is missing or blank |
 | `view_description(?string $description): string` | the description; throws if it is missing or blank |
-| `view_site_name(): string` | `APP_NAME` (default `Peirce`) |
+| `view_site_name(): string` | `APP_NAME`, or the project's name (`PEIRCE_APP`: `my-blog` → `My blog`) |
 | `view_render(string $file, array $vars = []): string` | the output of a view file that sees only `$vars`, not the caller's variables |
 
 `view_render()` is for partials, such as a list row that is part of a page and also sent alone to htmx:
@@ -496,8 +507,11 @@ Use it directly only when you need the statement itself (e.g. to iterate over a 
 
 ### `db_connection(): PDO`
 
-The process's connection, opened on the first call and then reused. The file comes from `DB_PATH`
-(default `database.sqlite` in the project root).
+The process's connection, opened on the first call and then reused, to the file `db_path()` gives.
+
+### `db_path(): string`
+
+The database file: `DB_PATH`, or `<PEIRCE_APP>.sqlite` in the project root (`myblog.sqlite` for `peirce new myblog`).
 
 ### `db_connect(string $path): PDO`
 

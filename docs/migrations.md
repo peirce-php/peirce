@@ -31,7 +31,7 @@ Rules:
 ## Order and tracking
 
 Sources are applied in a fixed order: the core first, then the modules in the order of
-`PEIRCE_MODULES` in `bootstrap.php` (auth, dashboard, blog). Inside a source, files are applied by name.
+`PEIRCE_MODULES` in `app.php` (auth, dashboard, blog). Inside a source, files are applied by name.
 Each migration has an id `<source>/<file>`, e.g. `core/0001_sessions.sql`, recorded in the
 `schema_migrations` table together with its SHA-256 checksum and the time it was applied.
 

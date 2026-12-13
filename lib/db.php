@@ -27,13 +27,19 @@ function db_connect(string $path): PDO
     return $pdo;
 }
 
+/** The database file: DB_PATH, or <project name>.sqlite in the project root (PEIRCE_APP, D19). */
+function db_path(): string
+{
+    return config_get('DB_PATH', config_root() . '/' . PEIRCE_APP . '.sqlite');
+}
+
 /**
- * The process's connection. The file comes from DB_PATH (default: database.sqlite in the project root).
+ * The process's connection, to the file db_path() gives.
  */
 function db_connection(): PDO
 {
     static $pdo = null;
-    return $pdo ??= db_connect(config_get('DB_PATH', config_root() . '/database.sqlite'));
+    return $pdo ??= db_connect(db_path());
 }
 
 /**

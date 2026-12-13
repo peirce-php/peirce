@@ -37,12 +37,8 @@ if (!csrf_request_valid($g_session, $_SERVER, $_POST)) {
     if ($g_module !== null) {
         require dirname(__DIR__) . '/modules/' . $g_module . '/index.php';
     } else {
-        // Core pages answer only to their exact path.
-        $g_page = match ($g_route) {
-            '/' => 'home.php',
-            '/about' => 'about.php',
-            default => null,
-        };
+        // Core pages answer only to their exact path: PEIRCE_PAGES in app.php (D35).
+        $g_page = PEIRCE_PAGES[$g_route] ?? null;
         // Development only (D31): the styleguide and the htmx demo are not part of the site.
         if ($g_page === null && config_is_development()) {
             $g_page = match ($g_route) {

@@ -23,7 +23,7 @@ function config_get(string $name, ?string $default = null): string
     throw new RuntimeException("Missing environment variable: $name");
 }
 
-/** Project root (the directory that contains bootstrap.php). */
+/** Project root (the directory that contains bootstrap.php and app.php). */
 function config_root(): string
 {
     return dirname(__DIR__);
@@ -61,5 +61,41 @@ function config_is_development(): bool
         'production' => false,
         default => throw new UnexpectedValueException('APP_ENV must be "development" or "production"'),
     };
+}
+
+/**
+ * The project's name (PEIRCE_APP in app.php), checked: it names the database file and the default site name,
+ * so it must be lowercase letters, digits and dashes, starting with a letter. A wrong name is a bug: it throws.
+ */
+function config_app(string $name): string
+{
+    if (preg_match('/^[a-z][a-z0-9-]*$/', $name) !== 1) {
+        throw new LogicException('Invalid project name in PEIRCE_APP: ' . var_export($name, true));
+    }
+    return $name;
+}
+
+/**
+ * The core pages (PEIRCE_PAGES in app.php), checked: each path is "/" or lowercase segments, each file a PHP file
+ * directly in views/, and no path starts with the name of a module in $modules, which would take it (D29).
+ *
+ * @param array<string, string> $pages path => file
+ * @param list<string> $modules
+ * @return array<string, string>
+ */
+function config_pages(array $pages, array $modules): array
+{
+    foreach ($pages as $path => $file) {
+        if (!is_string($path) || preg_match('#^/(?:[a-z0-9-]+(?:/[a-z0-9-]+)*)?$#', $path) !== 1) {
+            throw new LogicException('Invalid path in PEIRCE_PAGES: ' . var_export($path, true));
+        }
+        if (!is_string($file) || preg_match('/^[a-z0-9][a-z0-9_-]*\.php$/', $file) !== 1) {
+            throw new LogicException("Invalid view for $path in PEIRCE_PAGES: " . var_export($file, true));
+        }
+        if (in_array(http_segment($path), $modules, true)) {
+            throw new LogicException("The page $path is under the module " . http_segment($path) . ', which would take it');
+        }
+    }
+    return $pages;
 }
 

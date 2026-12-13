@@ -67,6 +67,9 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 
 ## Project CLI
 
+- [x] Installation by clone + symlink; framework files apart from application files (D34)
+- [x] Split framework and application files (D35): `app.php`, core page routes, `lib/css/peirce.css`; database named after the project
+- [ ] `peirce update` — replaces the framework files of a project, shows the differences of the others (after v0.1.0?)
 - [ ] `peirce new <name> [--auth|--dashboard|--blog]` — creates the project and the `<name>.sqlite` database,
       copying the chosen modules with their dependencies (D18) and writing only the `PEIRCE_MODULES` line (D29)
 - [x] `peirce dev` — migrations, FrankenPHP with the development Caddyfile + Tailwind in watch mode + Mailpit (if installed) (D27)

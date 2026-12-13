@@ -424,3 +424,56 @@ the code runs: `APP_ENV`, `development` or `production`.
   only the comments section, with `hx-select`, so the server renders one page for both.
 - **Left for later**: image uploads, tags and categories, Atom feed and `sitemap.xml`.
 
+## D34 — Installation by clone, framework files apart from application files
+
+How Laravel and Rails do it: a global installer from the language's package manager (`laravel new`, `rails new`),
+a project CLI (`artisan`, `bin/rails`), the framework as a dependency the application does not edit
+(`vendor/`, gems: updated with one command), and generated code the application owns (skeleton, starter kits,
+generators; Rails offers `app:update` to review its changes).
+
+Peirce has no package manager (D1), so:
+
+- **Installation**: the framework repository is cloned once and its `peirce` script is linked into the `PATH`
+  (`git clone … ~/.peirce && ln -s ~/.peirce/peirce ~/.local/bin/peirce`). It runs on the FrankenPHP the developer
+  already has; updating is `git pull`; whoever installs can read exactly what runs. `peirce new` copies files from the
+  clone. A `.phar` or a FrankenPHP binary with the framework embedded were considered: the first needs a build step and
+  hides the code in an archive, the second needs the Docker static builder, one large binary per platform and a second
+  FrankenPHP next to the one used for development. Both can be reconsidered later (the embedded binary for deploys).
+- **Two kinds of files in a generated project**:
+  - *framework files*, which the project does not edit and a future `peirce update` replaces as a whole, like
+    `vendor/`: libraries, CLI, bootstrap, front controller, core migrations, development tools, htmx;
+  - *application files*, which the project owns and an update never overwrites (at most it shows the differences, like
+    `rails app:update`): modules (as starter kits are), pages, layouts, styles, server configuration.
+  So security fixes of the core can reach existing projects, which plain copying would prevent.
+- The `peirce` script is both the global installer and the project CLI; `new` refuses to run inside a generated project.
+
+## D35 — The split: `app.php`, page routes, framework styles
+
+Three files mixed framework code and project choices; they are split so that every file is one kind or the other (D34):
+
+- **`app.php`**, an application file at the root: `PEIRCE_APP` (the project's name), `PEIRCE_MODULES` (moved from
+  `bootstrap.php`) and `PEIRCE_PAGES` (core pages, path => view). The bootstrap requires it and checks it
+  (`config_app()`, `config_pages()`, `config_modules()`): a wrong value stops the application at once, and a page under
+  a module's prefix is refused, since the module would silently take it. Constants, not environment variables: they
+  describe what the application is, not where it runs (12-factor config is about deploys).
+- **The database is named after the project**: `DB_PATH` defaults to `<PEIRCE_APP>.sqlite` (`db_path()`), as D19 asked;
+  `APP_NAME` defaults to the project's name too. This repository is the project `peirce` (`peirce.sqlite`).
+- **`public/index.php`** reads the core pages from `PEIRCE_PAGES`, so it becomes a framework file; adding a page no longer
+  means editing the front controller. `/styleguide` and `/htmx` stay there: they are the framework's development tools.
+- **Styles**: the framework's element styles move to `lib/css/peirce.css`; the application's `input.css` imports it and
+  adds its own rules. The generated CSS is the same, byte for byte.
+
+The split of every file:
+
+| Framework | Application |
+|-----------|-------------|
+| `lib/`, `lib/css/peirce.css`, `peirce`, `bootstrap.php` | `app.php` |
+| `public/index.php`, `public/js/htmx.min.js` | `modules/<chosen>/` and `tests/modules/<chosen>/` |
+| core `migrations/` | `views/home.php`, `about.php`, `_layout.php`, `403.php`, `404.php`, `429.php`, `500.php`, `_email.php` |
+| `views/_head.php`, `views/styleguide.php`, `views/hello.php` | `input.css`, `Caddyfile.dev` (later the production `Caddyfile`) |
+| `dev/hot-reload/` | `.gitignore`, a short `README.md`, `tests/fixtures/pwned/` (with auth) |
+
+Not copied by `peirce new`: `docs/`, `DECISIONS.md`, `PRD.md`, `TODO.md`, `CLAUDE.md`, the framework's own tests and
+fixtures. A generated project will record the framework version and the checksum of every framework file
+(`peirce.lock`), so an update knows where it starts from and warns about framework files changed by hand.
+

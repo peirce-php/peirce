@@ -21,11 +21,10 @@ require __DIR__ . '/lib/ratelimit.php';
 require __DIR__ . '/lib/view.php';
 require __DIR__ . '/lib/mail.php';
 
-/**
- * The project's modules, in dependency order (D24). The same list gives the order of the migrations
- * and the routes: each module receives every request under /<name> (D29). Never build it from request data.
- */
-const PEIRCE_MODULES = ['auth', 'dashboard', 'blog'];
+// The project's configuration (D35): name, modules and core pages, checked before anything uses them.
+require __DIR__ . '/app.php';
+config_app(PEIRCE_APP);
+config_pages(PEIRCE_PAGES, PEIRCE_MODULES);
 
 foreach (config_modules(PEIRCE_MODULES) as $module) {
     require __DIR__ . '/modules/' . $module . '/functions.php';

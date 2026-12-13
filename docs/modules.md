@@ -10,7 +10,7 @@ modules/<name>/
   migrations/     the module's migrations, NNNN_description.sql (D20)
 ```
 
-The project's modules are listed in `bootstrap.php`, in dependency order (D24):
+The project's modules are listed in `app.php`, in dependency order (D24, D35):
 
 ```php
 const PEIRCE_MODULES = ['auth', 'dashboard', 'blog'];
@@ -334,7 +334,7 @@ $g_description = 'Manage the posts of the blog.';
 
 The layout uses `views/_head.php` like the core layout, prints `auth_nav()` in the header and the sections in an
 `<aside><nav>`, with `aria-current="page"` on the current one. A `<body>` with an `<aside>` is a two-column layout
-in `input.css` (one column on narrow screens).
+in the framework styles (one column on narrow screens).
 
 ### `dashboard_permission(string $module): string`
 

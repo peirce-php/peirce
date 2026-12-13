@@ -1,9 +1,11 @@
 # Structure
 
 ```
+app.php            the project's configuration: name, modules, core pages
 public/index.php   front controller: the only HTTP entry point
-bootstrap.php      loads the libraries and the modules' functions, registers the error handlers (HTTP and CLI)
-lib/               framework libraries: function definitions only
+bootstrap.php      loads the libraries, app.php and the modules' functions, registers the error handlers (HTTP and CLI)
+lib/               framework libraries: function definitions only; lib/css/peirce.css the framework styles
+input.css          Tailwind source of the application, which imports lib/css/peirce.css
 modules/           modules (see modules.md): functions, pages, views, migrations
 views/             core pages; _layout.php is the layout, _head.php the start of every page (shared by the layouts),
                    403.php, 404.php, 429.php and 500.php the error pages
@@ -14,11 +16,45 @@ docs/              this documentation
 Caddyfile.dev      development configuration, same as production except for the address
 ```
 
+## Project configuration: `app.php`
+
+What the application is, written by `peirce new` and owned by the project (D35); what changes between deploys is in
+environment variables instead (see [Configuration](#configuration)).
+
+```php
+const PEIRCE_APP = 'myblog';                             // database myblog.sqlite, site name "Myblog" without APP_NAME
+const PEIRCE_MODULES = ['auth', 'dashboard', 'blog'];   // see Modules
+const PEIRCE_PAGES = [                                   // core pages: exact path => file in views/
+    '/' => 'home.php',
+    '/about' => 'about.php',
+];
+```
+
+To add a page, write `views/contact.php` and add `'/contact' => 'contact.php'`. A path cannot start with a module's
+name (the module would take it): the bootstrap refuses it.
+
+## Framework files and application files
+
+A project has two kinds of files (D34, D35). *Framework files* are not edited in a project: a framework update
+replaces them, as Composer replaces `vendor/`. *Application files* belong to the project and an update never
+overwrites them.
+
+| Framework | Application |
+|-----------|-------------|
+| `lib/` (with `lib/css/peirce.css`), `peirce`, `bootstrap.php` | `app.php` |
+| `public/index.php`, `public/js/htmx.min.js` | `modules/` (as starter kits are: copied, then the project's) |
+| core `migrations/` | `views/home.php`, `about.php`, `_layout.php`, the error pages, `_email.php` |
+| `views/_head.php`, `views/styleguide.php`, `views/hello.php` | `input.css` |
+| `dev/hot-reload/` | `Caddyfile.dev` |
+
+To change a style, override it in `input.css`; to change a page, edit the application's views. If you need to change a
+framework file, the framework probably needs a new option: say so upstream.
+
 ## Bootstrap
 
 `bootstrap.php` is the only file with side effects. It loads the libraries in an explicit order
-(`config`, `log`, `http`, `errors`, `db`, `sess`, `security`, `validate`, `flash`, `ratelimit`, `view`, `mail`), then the `functions.php` of every module
-in `PEIRCE_MODULES` (see [Modules](modules.md)), and registers three handlers:
+(`config`, `log`, `http`, `errors`, `db`, `sess`, `security`, `validate`, `flash`, `ratelimit`, `view`, `mail`), then `app.php`, checks its values (`config_app()`, `config_pages()`, `config_modules()`), loads the `functions.php`
+of every module in `PEIRCE_MODULES` (see [Modules](modules.md)), and registers three handlers:
 
 - **errors**: warnings and notices become `ErrorException` (the `@` operator is still respected);
 - **uncaught exceptions**: details go to the log; over HTTP a generic 500 page inside the layout,
@@ -81,12 +117,12 @@ All configuration comes from environment variables (see [`config_get()`](librari
 
 | Variable | Default | Use |
 |----------|---------|-----|
-| `APP_NAME` | `Peirce` | site name, at the end of every page title and in the layout |
+| `APP_NAME` | the project's name (`PEIRCE_APP`: `my-blog` → `My blog`) | site name, at the end of every page title and in the layout |
 | `APP_ENV` | `production` | `development` shows the development pages (`/styleguide`, `/htmx`); `peirce dev` sets it, D31 |
 | `APP_URL` | (required for links in emails) | public address of the site, e.g. `https://example.com`: absolute links are built from it, never from the `Host` header |
 | `MAIL_URL` | (required to send) | mail server: `smtp://…`, `smtps://…` or `log://` (see [mail](libraries.md#mail)) |
 | `MAIL_FROM` | (required to send) | sender address of every email |
-| `DB_PATH` | `database.sqlite` in the project root | SQLite file |
+| `DB_PATH` | `<PEIRCE_APP>.sqlite` in the project root | SQLite file (see `db_path()`) |
 | `SESSION_IDLE_TIMEOUT` | `7200` | seconds without requests after which a session expires |
 | `SESSION_LIFETIME` | `43200` | seconds after which a session expires however active |
 | `BLOG_COMMENTS` | `off` | blog module: `off`, `users` (registered users only) or `everyone` (see [Modules](modules.md#blog)) |

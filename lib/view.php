@@ -7,10 +7,10 @@ declare(strict_types=1);
  * which the layout prints in <head> (Lighthouse SEO: a title and a meta description on every page).
  */
 
-/** Name of the site, from APP_NAME. It ends every page title and appears in the layout. */
+/** Name of the site, from APP_NAME, or the project's name (PEIRCE_APP: my-blog → My blog). It ends every page title and appears in the layout. */
 function view_site_name(): string
 {
-    return config_get('APP_NAME', 'Peirce');
+    return config_get('APP_NAME', ucfirst(str_replace('-', ' ', PEIRCE_APP)));
 }
 
 /**

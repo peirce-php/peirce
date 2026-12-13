@@ -40,7 +40,7 @@ Stopping only the `peirce dev` process (`kill <pid>`) would leave FrankenPHP and
 
 ### `peirce migrate`
 
-Applies the pending migrations to the database in `DB_PATH` (default `database.sqlite`) and lists them:
+Applies the pending migrations to the database (`db_path()`: `DB_PATH`, default `<PEIRCE_APP>.sqlite`) and lists them:
 
 ```sh
 $ ./peirce migrate

@@ -46,9 +46,9 @@ so Lighthouse can be measured locally (D13). Caddy's local certificate must be t
 on first start Caddy asks for the sudo password and installs it by itself. Alternatively, with the server running,
 run `frankenphp trust` in another terminal (it uses the admin API on `localhost:2019`; do not run it with `sudo`).
 
-For now `database.sqlite` is the development database (`DB_PATH` default); `./peirce migrate` brings its schema up to date (D20).
+The database is named after the project (`PEIRCE_APP` in `app.php`): `peirce.sqlite` in this repository,
+`myblog.sqlite` for `peirce new myblog` (D19, D35); `DB_PATH` overrides it. `./peirce migrate` brings its schema up to date (D20).
 Schema changes are new numbered SQL files in `migrations/`, never edits to applied ones.
-The database belongs to the core and will be named after the project (`peirce new myblog` → `myblog.sqlite`), see D12 and D19.
 Project creation, the development environment (`peirce dev`: FrankenPHP + Tailwind in watch mode + Mailpit),
 migrations, seeds, VPS hardening and deploy will all go through the project CLI (see D10 and D13):
 do not introduce alternative scripts for these operations.
@@ -61,18 +61,28 @@ Target structure (parts marked * do not exist yet):
 
 ```
 public/index.php        front controller: require bootstrap → ob_start → module or core page → layout
-bootstrap.php           the only place with side effects: loads lib/, then the modules in PEIRCE_MODULES (D24), registers the error handlers
-lib/                    framework libraries: function definitions only
+app.php                 the project's configuration (D35): PEIRCE_APP, PEIRCE_MODULES, PEIRCE_PAGES
+bootstrap.php           the only place with side effects: loads lib/ and app.php, then the modules in PEIRCE_MODULES (D24), registers the error handlers
+lib/                    framework libraries: function definitions only; lib/css/peirce.css the framework styles
 peirce                  project CLI (D10), commands in lib/cli.php
 modules/<name>/         functions.php (loaded by the bootstrap), index.php (pages under /<name>), views/, migrations/
 views/                  core pages; _layout.php is the default layout, _head.php the <head> shared by every layout
-input.css               Tailwind source; public/css/style.css is generated, never edit it by hand
+input.css               Tailwind source of the application: imports lib/css/peirce.css; public/css/style.css is generated, never edit it by hand
 Caddyfile.dev           development configuration (D13); production Caddyfile *
 migrations/             core migrations, NNNN_description.sql (D20)
 tests/                  tests, mirroring the structure of the code (D16); fixtures in tests/fixtures/*.fixture.php
 docs/                   documentation in Markdown, published on GitHub Pages (D15)
 dev/hot-reload/         hot reload JS client, third-party, development only (D14): do not modify it
 ```
+
+### Framework files and application files (D34, D35)
+
+A generated project gets two kinds of files. *Framework files* are never edited in a project and a future `peirce update`
+replaces them: `lib/` (with `lib/css/peirce.css`), `peirce`, `bootstrap.php`, `public/index.php`, `public/js/htmx.min.js`,
+core `migrations/`, `views/_head.php`, `views/styleguide.php`, `views/hello.php`, `dev/hot-reload/`.
+*Application files* belong to the project: `app.php`, `modules/`, the other `views/`, `input.css`, `Caddyfile.dev`.
+Keep project-specific choices out of framework files: if a framework file needs a project value, it reads it from `app.php`
+or from the environment.
 
 ### Git
 
@@ -85,8 +95,9 @@ dev/hot-reload/         hot reload JS client, third-party, development only (D14
 - Each page handles **every HTTP method** it receives (page controller): a form and its handling live in the same file.
 - A module receives every request under `/<module name>` and does its own internal switch (D29):
   the prefix is always the module's name, and every module in the list has an `index.php`.
-- Core pages (in `views/`) answer only to their exact path: `/about/x` and `/about/` are 404.
-- The list of modules is explicit: never pass parts of the URL to `require`. `PEIRCE_MODULES` in `bootstrap.php`
+- Core pages (in `views/`) answer only to their exact path, listed in `PEIRCE_PAGES` in `app.php`: `/about/x` and `/about/` are 404.
+  `/styleguide` and `/htmx` are the framework's development pages, in the front controller (D31).
+- The list of modules is explicit: never pass parts of the URL to `require`. `PEIRCE_MODULES` in `app.php`
   is the only list: it orders functions and migrations and gives the routes (D24, D29). The front controller
   requires the matching entry of the constant, never the URL segment itself. Do not add `case` lines for modules.
 
@@ -122,7 +133,7 @@ If you change any of these variables, update this section and `docs/structure.md
 
 ### CSS
 
-- Semantic HTML elements are already styled in `input.css` (`components` layer):
+- Semantic HTML elements are already styled in `lib/css/peirce.css` (`components` layer), imported by `input.css`:
   write semantic HTML without classes and use Tailwind utilities only for exceptions.
 - Variants through attributes (`data-variant="secondary outline"`), not classes.
 - The `/styleguide` page shows every element: update it when you add styles. It exists only in development
