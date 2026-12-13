@@ -264,6 +264,11 @@ function test_http_server(): array
         'PEIRCE_ADDRESS' => "http://127.0.0.1:$port",
         'PEIRCE_ADMIN' => 'off',
         'DB_PATH' => $db,
+        'APP_URL' => "http://127.0.0.1:$port",
+        // Emails go to the log, where tests read them; breached passwords come from a fixture, not the network.
+        'MAIL_URL' => 'log://',
+        'MAIL_FROM' => 'noreply@peirce.test',
+        'AUTH_PWNED_URL' => 'file://' . $root . '/tests/fixtures/pwned/{prefix}.txt',
         'XDG_CONFIG_HOME' => $dir,
         'XDG_DATA_HOME' => $dir,
     ];

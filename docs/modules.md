@@ -5,7 +5,7 @@ A module lives in `modules/<name>/` and can have:
 ```
 modules/<name>/
   functions.php   functions with the module's prefix, loaded by the bootstrap on every request
-  index.php       pages: receives every request under /<name> (the front controller's switch)
+  index.php       pages: receives every request under /<name> (required)
   views/          the module's views
   migrations/     the module's migrations, NNNN_description.sql (D20)
 ```
@@ -16,35 +16,120 @@ The project's modules are listed in `bootstrap.php`, in dependency order (D24):
 const PEIRCE_MODULES = ['auth'];
 ```
 
-The bootstrap requires the `functions.php` of each module in this order, and `peirce migrate` applies
-the core migrations first, then those of each module in the same order. The front controller's switch has its own
-explicit `case` lines (D5): a module with pages gets one, and the list never comes from the URL.
-`peirce new` writes both for the modules it copies (D18).
+This is the only list of modules (D24, D29):
+
+- the bootstrap requires the `functions.php` of each module in this order;
+- `peirce migrate` applies the core migrations first, then those of each module in the same order;
+- the front controller sends every request whose first segment is a module's name to `modules/<name>/index.php`,
+  which does its own internal switch: `/blog` and `/blog/dashboard` both go to the blog module.
+
+Names are lowercase letters, digits and dashes, starting with a letter (`config_modules()` checks them at startup).
+The URL only selects an entry of the constant: the path that is required is built from the entry, never from the URL.
+Adding a module to a project means adding its name here; `peirce new` writes this line for the modules it copies (D18).
 
 ## auth
 
-Authentication and authorization (D23). The functions are in `modules/auth/functions.php`, so they are loaded
-in every request of a project that has the module, whatever page is running. The session only remembers the id of the logged-in user: the page reads the user
-(and their role) from the database on every request, so a role change or a disabled account takes effect at once.
+Authentication and authorization (D23, D28): pages to register, log in, log out and reset a password, the `users`
+table, and functions loaded in every request of a project that has the module, whatever page is running.
+The session only remembers the id of the logged-in user: the page reads the user (and their role) from the database
+on every request, so a role change or a disabled account takes effect at once.
+
+```
+modules/auth/
+  functions.php                  auth_* functions
+  index.php                      routes /auth/… to the pages
+  views/                         the pages, _nav.php (auth_nav()), and the emails in views/emails/
+  migrations/0001_users.sql      users and auth_tokens
+```
+
+Every request under `/auth` reaches `modules/auth/index.php`, because `auth` is in `PEIRCE_MODULES`.
+
+### Pages
+
+| Path | Methods | What it does |
+|------|---------|--------------|
+| `/auth/login` | GET, POST | log in with email and password; `?next=/path` (local paths only) says where to go afterwards, default `/` |
+| `/auth/logout` | GET, POST | GET shows a button, POST logs out: a link alone cannot log anyone out |
+| `/auth/register` | GET, POST | asks for an email and sends it a link to choose the password |
+| `/auth/password-reset` | GET, POST | the same, worded for a forgotten password |
+| `/auth/password?token=…` | GET, POST | from the email: choose the password, which creates the account or replaces its password, then logs in |
+
+Registration and password reset are one flow (D28): whoever reads the mailbox chooses the password, so an account is
+never created with an address its owner does not control. Both pages answer the same way whether or not the address
+has an account; the email itself says which case it is ("Finish creating your account" or "Set a new password").
+A disabled account gets no email. A link works once and for an hour (`AUTH_TOKEN_LIFETIME`). Saving a password ends
+every other session of that user.
+
+Accounts created by the registration are basic users: role `user` (`AUTH_DEFAULT_ROLE`). Administrators and any other
+role come from the seeds or from whatever the application decides, never from the registration.
+
+### Account links in the navigation
+
+`auth_nav($g_session)` prints "Register · Log in" for an anonymous visitor and "Hello, <email> · Log out" for a
+logged-in user (log out is a POST form with the CSRF field). The core layout does not print it, because it must work
+without the module: add it to your layout's `<nav>` if you want it. The dashboard layout will always show it.
 
 ```php
-// Login page, POST: the password is always verified, even for an unknown email (same duration).
-$user = db_one('SELECT id, password_hash FROM users WHERE email = ?', [$email]);
-if (auth_password_verify($password, $user['password_hash'] ?? null)) {
-    if (auth_password_needs_rehash($user['password_hash'])) {
-        db_run('UPDATE users SET password_hash = ? WHERE id = ?', [auth_password_hash($password), $user['id']]);
-    }
-    auth_login($g_session, $user['id']);
-    http_redirect('/dashboard');
-}
+<nav>
+    <a href="/">Home</a>
+    <?= auth_nav($g_session) ?>
+</nav>
+```
 
+Rate limits (D25), as `[hits, seconds]`:
+
+| Constant | Key | Limit | Counts |
+|----------|-----|-------|--------|
+| `AUTH_LOGIN_LIMITS` | per IP (`/64` for IPv6) | 50 in 15 minutes | failed logins |
+| | per account and IP | 5 in 15 minutes (cleared by a successful login) | failed logins |
+| | per account, any IP | 100 in an hour | failed logins |
+| `AUTH_LINK_LIMITS` | per IP | 10 in an hour | requests for a link |
+| | per email | 3 in an hour | requests for a link |
+
+The tight limit is per account *and* IP, so an attacker cannot lock a victim out with a few requests; the loose one
+per account still slows down guessing from many addresses.
+
+### Passwords
+
+Between 8 and 128 characters (`AUTH_PASSWORD_MIN_LENGTH`, `AUTH_PASSWORD_MAX_LENGTH`), no composition rules, not the
+email address, and not in [Pwned Passwords](https://haveibeenpwned.com/Passwords) (ASVS 5.0 L2). The lookup uses
+k-anonymity: only the first 5 hexadecimal characters of the password's SHA-1 leave the server, and the answer is
+padded. If the lookup fails, the page fails (500): a password is never accepted unchecked.
+
+`AUTH_PWNED_URL` changes where the ranges come from, with a `{prefix}` placeholder: another `https://` mirror, or
+`file:///var/lib/pwned/{prefix}.txt` for a local copy of every range (for example made with the official downloader).
+Any other scheme is refused, so the prefix never travels in clear text.
+
+### Configuration
+
+| Variable | Use |
+|----------|-----|
+| `APP_URL` | required: the links in the emails are built from it, never from the `Host` header |
+| `MAIL_URL`, `MAIL_FROM` | required: registration and password reset send emails (see [mail](libraries.md#mail)) |
+| `AUTH_PWNED_URL` | optional, see above |
+
+### Database
+
+```sql
+users (id, email UNIQUE COLLATE NOCASE, password_hash, role, disabled_at, created_at, updated_at)
+auth_tokens (id, email, expires_at)   -- id is the SHA-256 of the token sent by email
+```
+
+Times are Unix timestamps. To disable an account set `disabled_at`; to give a role set `role`.
+
+### Using it in a page
+
+```php
 // A reserved page.
 const POLICY = ['admin' => ['posts.edit', 'posts.delete'], 'editor' => ['posts.edit']];
 
-$userId = auth_require($g_session);                 // anonymous → 303 to /login
+$userId = auth_require($g_session);                 // anonymous → 303 to /auth/login
 $role = db_value('SELECT role FROM users WHERE id = ?', [$userId]);
 auth_can(POLICY, $role, 'posts.edit') || auth_deny(); // otherwise 403
 ```
+
+To come back to the page after logging in, pass the login path with `next`:
+`auth_require($g_session, '/auth/login?next=' . rawurlencode($g_route))`.
 
 ### `auth_password_hash(string $password): string`
 
@@ -72,7 +157,7 @@ Deletes the session and clears its cookie (`sess_destroy()`).
 
 Id of the logged-in user, or `null` for an anonymous visitor.
 
-### `auth_require(array $session, string $loginPath = '/login'): int`
+### `auth_require(array $session, string $loginPath = '/auth/login'): int`
 
 Id of the logged-in user. An anonymous visitor is redirected to `$loginPath` (`http_redirect()`, so `HX-Location` for htmx)
 and the page stops. Put it at the top of every page that needs a login.
@@ -88,3 +173,88 @@ Checks that depend on the data, such as ownership, are plain conditions in the p
 
 Stops the page with `403 Forbidden`: the output printed so far is discarded and `views/403.php` is sent
 inside the default layout (only the fragment for a partial htmx request). Use it for every failed authorization check.
+
+### `auth_user_email(array $session, ?PDO $pdo = null): ?string`
+
+Email of the logged-in user; `null` for an anonymous visitor or an account deleted or disabled since the login.
+
+### `auth_nav(array &$session, ?PDO $pdo = null): string`
+
+HTML of the account links for a `<nav>` (`views/_nav.php`), see above. Only the logged-in version creates a CSRF
+token, so anonymous pages still create no session.
+
+### `auth_user_by_email(string $email, ?PDO $pdo = null): ?array`
+
+The user with this email (case-insensitive) as `id`, `email`, `password_hash`, `role`, `disabled_at`; `null` if there is none.
+
+### `auth_attempt(string $email, string $password, int $now, ?PDO $pdo = null): ?int`
+
+The user id if the password is right and the account is not disabled, otherwise `null`. The password is verified
+even for an unknown email (same duration), and a hash made with old parameters is replaced. It neither logs in nor
+counts failures: the login page does both.
+
+```php
+$userId = auth_attempt($email, $password, time());
+if ($userId !== null) {
+    auth_login($g_session, $userId);
+}
+```
+
+### `auth_password_errors(string $password, string $confirm, string $email, ?string $pwnedUrl = null): array`
+
+Errors of a new password as `validate_input()` gives them (`password` or `password_confirm` => message), empty if it
+can be used. Length first, then confirmation, then the email address, and only then the Pwned Passwords lookup,
+so a typo never costs a request.
+
+### `auth_password_pwned(string $password, ?string $url = null): bool`
+
+`true` if the password appears in Pwned Passwords. `$url` defaults to `AUTH_PWNED_URL` (environment, then constant).
+Throws if the lookup fails or the URL is neither `https://` nor `file://`.
+
+### `auth_token_create(string $email, int $now, ?PDO $pdo = null): string`
+
+A new single-use token for `$email` (which may have no account yet), valid for `AUTH_TOKEN_LIFETIME` seconds.
+Only its SHA-256 is stored; expired tokens are deleted here.
+
+### `auth_token_email(string $token, int $now, ?PDO $pdo = null): ?string`
+
+The email of a token that exists, has not expired and does not belong to a disabled account; otherwise `null`.
+It does not use the token up.
+
+### `auth_set_password(string $email, string $password, int $now, ?PDO $pdo = null): int`
+
+Sets the password of `$email`, creating the account (role `user`) if it does not exist, and returns the user id.
+In the same transaction every token of the address is used up and, for an existing account, every session of the
+user is deleted. Call it only with an email from `auth_token_email()` and a password without `auth_password_errors()`.
+
+### `auth_send_link(string $email, int $now, ?PDO $pdo = null): void`
+
+Emails a link to choose a password: "Set a new password" if the account exists, "Finish creating your account"
+otherwise; nothing to a disabled account. The emails are `views/emails/set-password.txt.php` and `.html.php`.
+
+### `auth_link_url(string $token): string`
+
+`APP_URL` + `/auth/password?token=…`. Throws if `APP_URL` is missing.
+
+### `auth_login_limits(string $email, string $ip): array` and `auth_link_limits(string $email, string $ip): array`
+
+The rate limits of a login attempt or of a request for a link, as `name => ['key' => …, 'limit' => …, 'window' => …]`
+(see the table above). The email is lowercased in the keys, the IP goes through `ratelimit_ip()`.
+
+### `auth_limits_retry_after(array $limits, int $now, ?PDO $pdo = null): int`
+
+Seconds to wait: the longest among the exhausted limits, `0` if none is.
+
+### `auth_limits_hit(array $limits, int $now, ?PDO $pdo = null): void`
+
+Records a hit on every key.
+
+```php
+$limits = auth_login_limits($email, http_client_ip($_SERVER));
+$retryAfter = auth_limits_retry_after($limits, $now);
+if ($retryAfter > 0) {
+    ratelimit_deny($retryAfter);  // 429 with Retry-After
+}
+// … on failure:
+auth_limits_hit($limits, $now);
+```

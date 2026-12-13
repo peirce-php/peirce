@@ -72,12 +72,16 @@ with the same `Caddyfile.dev` used in development, on `http://127.0.0.1` and a f
 with database, log and Caddy's data in a temporary directory that is deleted when the run ends.
 This way the headers added by Caddy (CSP, cache, compression) are tested too.
 
+The server gets `APP_URL` set to its own address, `MAIL_URL=log://` (emails end up in its log, which
+`test_http_log_entries()` reads) and `AUTH_PWNED_URL` pointing to `tests/fixtures/pwned/`, a few Pwned Passwords
+ranges as files: no test depends on the network.
+
 ```php
 return [
     'the dashboard redirects to login when not logged in' => static function (): void {
         $response = test_http('GET', '/dashboard');
         test_assert_same(303, $response['status']);
-        test_assert_same('/login', $response['headers']['location']);
+        test_assert_same('/auth/login', $response['headers']['location']);
     },
 ];
 ```

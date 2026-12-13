@@ -36,4 +36,20 @@ return [
     'config_root is the directory of bootstrap.php' => static function (): void {
         test_assert_true(is_file(config_root() . '/bootstrap.php'));
     },
+
+    'config_modules accepts the module list as written' => static function (): void {
+        test_assert_same(['auth', 'dashboard', 'blog', 'shop-2'], config_modules(['auth', 'dashboard', 'blog', 'shop-2']));
+        test_assert_same([], config_modules([]));
+        test_assert_same(PEIRCE_MODULES, config_modules(PEIRCE_MODULES));
+    },
+
+    'config_modules refuses names that are not safe paths and URL prefixes' => static function (): void {
+        foreach (['', 'Auth', '../lib', 'a/b', '2fa', 'blog ', 'my_module'] as $name) {
+            test_assert_throws(LogicException::class, static fn() => config_modules(['auth', $name]), var_export($name, true));
+        }
+    },
+
+    'config_modules refuses duplicates' => static function (): void {
+        test_assert_throws(LogicException::class, static fn() => config_modules(['auth', 'auth']));
+    },
 ];

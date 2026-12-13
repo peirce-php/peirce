@@ -20,6 +20,36 @@ const AUTH_DUMMY_HASH = '$argon2id$v=19$m=65536,t=4,p=1$jSOMWNeXk0VsTCzdBXfhtQ$M
 /** Session key of the logged-in user's id. The leading underscore marks keys owned by the framework. */
 const AUTH_SESSION_KEY = '_user_id';
 
+/** Password length in characters (ASVS 5.0: at least 8, and at least 64 must be allowed). No composition rules. */
+const AUTH_PASSWORD_MIN_LENGTH = 8;
+const AUTH_PASSWORD_MAX_LENGTH = 128;
+
+/**
+ * Role of the accounts created by the registration: a basic user. Administrators and other roles are given by the
+ * seeds or by the application, never by the registration (D28).
+ */
+const AUTH_DEFAULT_ROLE = 'user';
+
+/** Seconds a link to set a password stays valid (registration and password reset, D28). */
+const AUTH_TOKEN_LIFETIME = 3600;
+
+/**
+ * Where breached passwords are looked up (Pwned Passwords, k-anonymity: only the first 5 characters of the
+ * password's SHA-1 leave the server). AUTH_PWNED_URL can replace it, with the same {prefix} placeholder:
+ * another https:// mirror, or file:// for a local copy of the range files.
+ */
+const AUTH_PWNED_URL = 'https://api.pwnedpasswords.com/range/{prefix}';
+
+/**
+ * Login rate limits (D25, D28), [hits, window in seconds], counting failed attempts only.
+ * Per account and IP the limit is tight; per account from any IP it is loose, so an attacker cannot lock a victim out
+ * with a handful of requests but a distributed guessing attack is still slowed down.
+ */
+const AUTH_LOGIN_LIMITS = ['ip' => [50, 900], 'account_ip' => [5, 900], 'account' => [100, 3600]];
+
+/** Rate limits of the links sent by email, [hits, window in seconds], counting every request: no mailbox flooding. */
+const AUTH_LINK_LIMITS = ['ip' => [10, 3600], 'email' => [3, 3600]];
+
 /** Argon2id hash of a password, to store in the database. */
 function auth_password_hash(string $password): string
 {
@@ -77,9 +107,13 @@ function auth_user_id(array $session): ?int
  * Id of the logged-in user; an anonymous visitor is redirected to $loginPath and the page stops.
  * Put it at the top of every page that needs a login.
  */
-function auth_require(array $session, string $loginPath = '/login'): int
+function auth_require(array $session, string $loginPath = '/auth/login'): int
 {
-    return auth_user_id($session) ?? http_redirect($loginPath);
+    $userId = auth_user_id($session);
+    if ($userId === null) {
+        http_redirect($loginPath);
+    }
+    return $userId;
 }
 
 /**
@@ -101,4 +135,302 @@ function auth_deny(): never
 {
     errors_respond(403, '403.php');
     exit;
+}
+
+/**
+ * A user by email (case-insensitive), or null.
+ *
+ * @return array{id: int, email: string, password_hash: string, role: ?string, disabled_at: ?int}|null
+ */
+function auth_user_by_email(string $email, ?PDO $pdo = null): ?array
+{
+    return db_one('SELECT id, email, password_hash, role, disabled_at FROM users WHERE email = ?', [$email], $pdo);
+}
+
+/**
+ * Id of the user if $password is theirs and the account is not disabled, otherwise null.
+ * The password is verified even for an unknown email (same duration). A hash made with old parameters is replaced.
+ * It does not log in and does not count failures: the login page does both.
+ */
+function auth_attempt(string $email, string $password, int $now, ?PDO $pdo = null): ?int
+{
+    $user = auth_user_by_email($email, $pdo);
+    if (!auth_password_verify($password, $user['password_hash'] ?? null) || $user['disabled_at'] !== null) {
+        return null;
+    }
+    if (auth_password_needs_rehash($user['password_hash'])) {
+        db_run(
+            'UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?',
+            [auth_password_hash($password), $now, $user['id']],
+            $pdo,
+        );
+    }
+    return $user['id'];
+}
+
+/**
+ * Errors of a new password, as validate_input() returns them (field => message): empty if it can be used.
+ * Length first, then the confirmation, then the email address, and only then the breached passwords lookup,
+ * so a typo never costs a request to Pwned Passwords.
+ *
+ * @return array<string, string>
+ */
+function auth_password_errors(string $password, string $confirm, string $email, ?string $pwnedUrl = null): array
+{
+    $errors = validate_input(['password' => $password], ['password' => [
+        validate_required(...),
+        validate_length(?, min: AUTH_PASSWORD_MIN_LENGTH, max: AUTH_PASSWORD_MAX_LENGTH),
+    ]]);
+    return match (true) {
+        $errors !== [] => $errors,
+        $password !== $confirm => ['password_confirm' => 'The two passwords do not match.'],
+        strcasecmp(trim($password), $email) === 0 => ['password' => 'Do not use your email address as your password.'],
+        auth_password_pwned($password, $pwnedUrl) => ['password' => 'This password has appeared in a data breach: choose another one.'],
+        default => [],
+    };
+}
+
+/**
+ * true if $password appears in Pwned Passwords. Only the first 5 hexadecimal characters of its SHA-1 are sent
+ * (k-anonymity), with padding so the size of the answer reveals nothing either.
+ * $url (default AUTH_PWNED_URL from the environment, then the constant) has a {prefix} placeholder.
+ * A failed lookup throws: a password is never accepted unchecked.
+ */
+function auth_password_pwned(string $password, ?string $url = null): bool
+{
+    $hash = strtoupper(sha1($password));
+    $source = str_replace('{prefix}', substr($hash, 0, 5), $url ?? config_get('AUTH_PWNED_URL', AUTH_PWNED_URL));
+    foreach (explode("\n", auth_pwned_fetch($source)) as $line) {
+        [$suffix, $count] = explode(':', trim($line), 2) + [1 => '0'];
+        // Padding lines have a count of 0.
+        if (strtoupper($suffix) === substr($hash, 5) && (int) $count > 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Body of a Pwned Passwords range: https:// (certificate verified, status 200 required) or file:// (a local copy).
+ * Any other scheme throws, so the prefix never travels in clear text.
+ */
+function auth_pwned_fetch(string $url): string
+{
+    $scheme = parse_url($url, PHP_URL_SCHEME);
+    if ($scheme === 'file') {
+        $body = file_get_contents($url);
+    } elseif ($scheme === 'https') {
+        $body = file_get_contents($url, false, stream_context_create([
+            'http' => [
+                'method' => 'GET',
+                'header' => ['Add-Padding: true', 'User-Agent: ' . view_site_name()],
+                'timeout' => 5,
+                'ignore_errors' => true,
+            ],
+            'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
+        ]));
+        $status = (int) (explode(' ', http_get_last_response_headers()[0] ?? '', 3)[1] ?? 0);
+        if ($status !== 200) {
+            throw new RuntimeException("Pwned Passwords answered with status $status");
+        }
+    } else {
+        throw new InvalidArgumentException('The Pwned Passwords URL must use https:// or file://');
+    }
+    if (!is_string($body)) {
+        throw new RuntimeException('Pwned Passwords could not be read');
+    }
+    return $body;
+}
+
+/**
+ * Creates a single-use link token for $email (who may not have an account yet) and returns it.
+ * Only its SHA-256 is stored. Expired tokens of every address are deleted here.
+ */
+function auth_token_create(string $email, int $now, ?PDO $pdo = null): string
+{
+    db_run('DELETE FROM auth_tokens WHERE expires_at <= ?', [$now], $pdo);
+    $token = sess_new_token();
+    db_run(
+        'INSERT INTO auth_tokens (id, email, expires_at) VALUES (?, ?, ?)',
+        [hash('sha256', $token), $email, $now + AUTH_TOKEN_LIFETIME],
+        $pdo,
+    );
+    return $token;
+}
+
+/**
+ * The email of a valid token: it exists, has not expired and its account, if any, is not disabled. Otherwise null.
+ * It does not use the token up: auth_set_password() does.
+ */
+function auth_token_email(string $token, int $now, ?PDO $pdo = null): ?string
+{
+    if (!sess_token_valid($token)) {
+        return null;
+    }
+    return db_value(
+        'SELECT t.email FROM auth_tokens t LEFT JOIN users u ON u.email = t.email
+         WHERE t.id = ? AND t.expires_at > ? AND u.disabled_at IS NULL',
+        [hash('sha256', $token), $now],
+        $pdo,
+    );
+}
+
+/**
+ * Sets the password of $email, creating the account with AUTH_DEFAULT_ROLE if it does not exist (registration),
+ * and returns the user id.
+ * In the same transaction every link token of the address is used up and, for an existing account,
+ * every session of the user is deleted (ASVS: a password change ends the other sessions).
+ * Call it only for an email returned by auth_token_email() and a password without auth_password_errors().
+ */
+function auth_set_password(string $email, string $password, int $now, ?PDO $pdo = null): int
+{
+    $hash = auth_password_hash($password); // slow: outside the transaction, which holds the write lock
+    return db_transaction(static function (PDO $tx) use ($email, $hash, $now): int {
+        $id = db_value('SELECT id FROM users WHERE email = ?', [$email], $tx);
+        if ($id === null) {
+            db_run(
+                'INSERT INTO users (email, password_hash, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+                [$email, $hash, AUTH_DEFAULT_ROLE, $now, $now],
+                $tx,
+            );
+            $id = db_last_id($tx);
+        } else {
+            db_run('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', [$hash, $now, $id], $tx);
+            db_run("DELETE FROM sessions WHERE json_extract(data, '$." . AUTH_SESSION_KEY . "') = ?", [$id], $tx);
+        }
+        db_run('DELETE FROM auth_tokens WHERE email = ?', [$email], $tx);
+        return $id;
+    }, $pdo);
+}
+
+/** Absolute URL of the page that sets a password with $token. APP_URL is required: never built from the Host header. */
+function auth_link_url(string $token): string
+{
+    return rtrim(config_get('APP_URL'), '/') . '/auth/password?token=' . $token;
+}
+
+/**
+ * Emails $email a link to choose a password: "set a new password" if the account exists, "finish creating your
+ * account" otherwise. Registration and password reset both call it, so neither page reveals which accounts exist.
+ * A disabled account gets nothing.
+ */
+function auth_send_link(string $email, int $now, ?PDO $pdo = null): void
+{
+    $user = auth_user_by_email($email, $pdo);
+    if ($user !== null && $user['disabled_at'] !== null) {
+        return;
+    }
+    $vars = [
+        'existing' => $user !== null,
+        'url' => auth_link_url(auth_token_create($user['email'] ?? $email, $now, $pdo)),
+        'minutes' => intdiv(AUTH_TOKEN_LIFETIME, 60),
+    ];
+    $views = __DIR__ . '/views/emails/';
+    mail_send(
+        $user['email'] ?? $email,
+        $user !== null ? 'Set a new password' : 'Finish creating your account',
+        view_render($views . 'set-password.txt.php', $vars),
+        view_render($views . 'set-password.html.php', $vars),
+    );
+}
+
+/**
+ * The rate limits of a login attempt (AUTH_LOGIN_LIMITS): name => key, limit and window.
+ * Keys use the lowercase email (like the database's NOCASE) and the client's IP as ratelimit_ip() gives it.
+ *
+ * @return array<string, array{key: string, limit: int, window: int}>
+ */
+function auth_login_limits(string $email, string $ip): array
+{
+    $account = strtolower($email);
+    $network = ratelimit_ip($ip);
+    return auth_limits([
+        'ip' => "login:ip:$network",
+        'account_ip' => "login:account-ip:$account $network",
+        'account' => "login:account:$account",
+    ], AUTH_LOGIN_LIMITS);
+}
+
+/**
+ * The rate limits of a request for a link by email (AUTH_LINK_LIMITS): name => key, limit and window.
+ *
+ * @return array<string, array{key: string, limit: int, window: int}>
+ */
+function auth_link_limits(string $email, string $ip): array
+{
+    return auth_limits([
+        'ip' => 'auth-link:ip:' . ratelimit_ip($ip),
+        'email' => 'auth-link:email:' . strtolower($email),
+    ], AUTH_LINK_LIMITS);
+}
+
+/**
+ * Pairs each key with its [limit, window] setting: the shape returned by auth_login_limits() and auth_link_limits().
+ *
+ * @param array<string, string> $keys name => key
+ * @param array<string, array{int, int}> $settings name => [limit, window]
+ * @return array<string, array{key: string, limit: int, window: int}>
+ */
+function auth_limits(array $keys, array $settings): array
+{
+    return array_map(
+        static fn(string $name): array => ['key' => $keys[$name], 'limit' => $settings[$name][0], 'window' => $settings[$name][1]],
+        array_combine(array_keys($keys), array_keys($keys)),
+    );
+}
+
+/**
+ * Seconds before the request may go on: the longest wait among $limits, 0 if none is exhausted.
+ *
+ * @param array<string, array{key: string, limit: int, window: int}> $limits
+ */
+function auth_limits_retry_after(array $limits, int $now, ?PDO $pdo = null): int
+{
+    $wait = 0;
+    foreach ($limits as $limit) {
+        $wait = max($wait, ratelimit_retry_after($limit['key'], $limit['limit'], $now, $pdo));
+    }
+    return $wait;
+}
+
+/**
+ * Records a hit on every key of $limits.
+ *
+ * @param array<string, array{key: string, limit: int, window: int}> $limits
+ */
+function auth_limits_hit(array $limits, int $now, ?PDO $pdo = null): void
+{
+    foreach ($limits as $limit) {
+        ratelimit_hit($limit['key'], $limit['window'], $now, $pdo);
+    }
+}
+
+/**
+ * Email of the logged-in user, or null for an anonymous visitor (or an account deleted or disabled meanwhile).
+ */
+function auth_user_email(array $session, ?PDO $pdo = null): ?string
+{
+    $userId = auth_user_id($session);
+    if ($userId === null) {
+        return null;
+    }
+    return db_value('SELECT email FROM users WHERE id = ? AND disabled_at IS NULL', [$userId], $pdo);
+}
+
+/**
+ * HTML of the account links, to put inside a <nav>: "Register · Log in" for an anonymous visitor,
+ * "Hello, <email> · Log out" for a logged-in user. Log out is a POST form (CSRF), so the session is taken by reference.
+ * The core layout does not print it: add <?= auth_nav($g_session) ?> to your layout's <nav>.
+ *
+ * @param array{token: ?string, data: array<string, mixed>, created_at: ?int, had_cookie: bool, new_token: bool, stale: list<string>} $session
+ * @param-out array{token: ?string, data: array<string, mixed>, created_at: ?int, had_cookie: bool, new_token: bool, stale: list<string>} $session
+ */
+function auth_nav(array &$session, ?PDO $pdo = null): string
+{
+    $email = auth_user_email($session, $pdo);
+    return view_render(__DIR__ . '/views/_nav.php', [
+        'email' => $email,
+        // Only a logged-in user gets a form: anonymous pages keep creating no session.
+        'csrf' => $email === null ? '' : csrf_field($session),
+    ]);
 }

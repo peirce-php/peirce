@@ -205,4 +205,12 @@ return [
         $response = test_http('GET', '/', ['Cookie' => '__Host-sid=' . $session['cookie']]);
         test_assert_same('__Host-sid=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0', $response['headers']['set-cookie'] ?? null);
     },
+
+    'a module answers only to its exact name as first segment' => static function (): void {
+        test_assert_same(200, test_http('GET', '/auth/login')['status']);
+        test_assert_same(404, test_http('GET', '/AUTH/login')['status'], 'case-sensitive');
+        test_assert_same(404, test_http('GET', '/authx/login')['status']);
+        test_assert_same(404, test_http('GET', '/modules/auth/login')['status']);
+        test_assert_same(404, test_http('GET', '/lib/login')['status'], 'not a module');
+    },
 ];

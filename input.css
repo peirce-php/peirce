@@ -387,6 +387,7 @@
      * Navigation
      * <nav><a>…</a><a>…</a></nav>
      * <nav><ul><li>Brand</li></ul><ul><li><a>…</a></li></ul></nav>
+     * <nav><a>…</a><span>Hello, …</span><form method="post"><button>…</button></form></nav>
      * ------------------------------------------------------------------ */
     nav {
         display: flex;
@@ -410,6 +411,11 @@
     }
 
     nav li {
+        margin: 0;
+    }
+
+    /* A form inside a nav (e.g. a log out button): an item like the links, without the form spacing */
+    nav form {
         margin: 0;
     }
 

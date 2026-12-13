@@ -23,6 +23,16 @@ $key = config_get('APP_KEY'); // required
 
 Project root (the directory that contains `bootstrap.php`).
 
+### `config_modules(array $modules): array`
+
+Returns `$modules` (the `PEIRCE_MODULES` list) after checking it: each name is lowercase letters, digits and dashes,
+starting with a letter, and appears once, since the names become directories and URL prefixes (D29).
+Otherwise it throws `LogicException`. The bootstrap calls it before loading the modules.
+
+```php
+foreach (config_modules(PEIRCE_MODULES) as $module) { /* … */ }
+```
+
 ## log
 
 Logs as a stream: JSON on stderr through `frankenphp_log`, both in the server and from the CLI. Never log files.

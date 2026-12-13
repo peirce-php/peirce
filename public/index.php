@@ -14,6 +14,7 @@ $g_route = http_path($_SERVER['REQUEST_URI'] ?? '/');
 $g_hxRequest = http_wants_fragment($_SERVER);
 $g_title = null;       // every page shown with the layout sets both (view_title(), view_description())
 $g_description = null;
+$g_module = null;      // set below when a module serves the request
 $g_session = sess_load($_COOKIE[SESS_COOKIE] ?? null, time());
 
 // Saved even when a page ends with http_redirect(), which exits.
@@ -30,23 +31,25 @@ if (!csrf_request_valid($g_session, $_SERVER, $_POST)) {
     http_response_code(403);
     require $g_viewDir . '403.php';
 } else {
-    switch (http_segment($g_route)) {
-        // Modules receive their whole prefix, e.g.: case 'blog': require dirname(__DIR__) . '/modules/blog/index.php'; break;
-
-        default:
-            // Core pages answer only to their exact path.
-            $g_page = match ($g_route) {
-                '/' => 'home.php',
-                '/about' => 'about.php',
-                '/styleguide' => 'styleguide.php',
-                '/htmx' => 'hello.php',
-                default => null,
-            };
-            if ($g_page === null) {
-                http_response_code(404);
-                $g_page = '404.php';
-            }
-            require $g_viewDir . $g_page;
+    // A module receives every request under its prefix, the module's name (D29). The path is built from the entry of
+    // PEIRCE_MODULES, written by hand: the URL only selects one of its entries, it never becomes part of the path.
+    $g_module = array_find(PEIRCE_MODULES, static fn(string $name): bool => $name === http_segment($g_route));
+    if ($g_module !== null) {
+        require dirname(__DIR__) . '/modules/' . $g_module . '/index.php';
+    } else {
+        // Core pages answer only to their exact path.
+        $g_page = match ($g_route) {
+            '/' => 'home.php',
+            '/about' => 'about.php',
+            '/styleguide' => 'styleguide.php',
+            '/htmx' => 'hello.php',
+            default => null,
+        };
+        if ($g_page === null) {
+            http_response_code(404);
+            $g_page = '404.php';
+        }
+        require $g_viewDir . $g_page;
     }
 }
 $g_content = ob_get_clean();

@@ -44,8 +44,11 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 ## Modules
 
 - [x] Explicit list of modules `PEIRCE_MODULES` for functions and migrations (D24)
+- [x] Module routes from `PEIRCE_MODULES`, no `case` lines; names checked by `config_modules()` (D29)
 - [x] auth functions (`modules/auth/functions.php`, D23): Argon2id, `auth_login()` with `sess_regenerate()`, `auth_require()`, `auth_can()`, `auth_deny()`
-- [ ] auth — users table (module migration, D19), login, logout, password reset pages
+- [x] auth pages (D28): users table (module migration), `/auth/login`, `/auth/logout`, `/auth/register`,
+      `/auth/password-reset`, `/auth/password`; breached passwords via Pwned Passwords
+- [x] auth: `auth_nav()` partial with the account links, to add to a layout's `<nav>` (the dashboard will always show it)
 - [ ] dashboard
 - [ ] blog — post management inside the dashboard, public reading
 
@@ -60,10 +63,10 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 ## Project CLI
 
 - [ ] `peirce new <name> [--auth|--dashboard|--blog]` — creates the project and the `<name>.sqlite` database,
-      copying the chosen modules with their dependencies (D18)
+      copying the chosen modules with their dependencies (D18) and writing only the `PEIRCE_MODULES` line (D29)
 - [x] `peirce dev` — migrations, FrankenPHP with the development Caddyfile + Tailwind in watch mode + Mailpit (if installed) (D27)
 - [x] Migrations (D20): `lib/migrate.php`, `peirce migrate`, core `migrations/`
-- [ ] Seeds
+- [ ] Seeds (including the first administrator: registration creates basic users, D28)
 - [ ] VPS hardening
 - [ ] Deploy (from the terminal and from CI/CD)
 - [ ] Lighthouse 100/100 check
@@ -76,6 +79,6 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [ ] Philosophy and principles
 - [x] Project structure and the front controller / modules / pages contract
 - [ ] Reference of the `lib/` functions (written together with each library; done: config, log, errors, http, db, sess, security, validate, flash, ratelimit, view, mail, migrate, test)
-- [ ] auth, dashboard, blog modules (`docs/modules.md`; done: module structure, auth functions)
+- [ ] auth, dashboard, blog modules (`docs/modules.md`; done: module structure, auth)
 - [ ] Project CLI (written together with each command; done: `test`, `migrate`, `dev`, `help`)
 - [ ] Enable GitHub Pages (branch `main`, directory `/docs`) at the first public push

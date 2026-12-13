@@ -308,3 +308,50 @@ It is not needed: Ctrl+C in a terminal reaches the whole foreground process grou
 Accepted limit: killing only the `peirce dev` process leaves FrankenPHP and Mailpit running (Tailwind stops, since
 its stdin closes). Revisit if FrankenPHP fixes signal handlers in `php-cli`.
 Mailpit is bound to `127.0.0.1`: by default it listens on every interface and would show the emails to the network.
+
+## D28 — auth pages: one link flow for registration and password reset
+
+- **Routes**: the module owns the `/auth` prefix (`/auth/login`, `/auth/logout`, `/auth/register`, `/auth/password-reset`,
+  `/auth/password`), so the front controller needs a single `case 'auth'` line and a project without the module has
+  no dangling routes. `auth_require()` redirects to `/auth/login`.
+- **Registration and reset are one flow**: both pages ask only for an email and send it a single-use link
+  (`auth_tokens`, SHA-256 only, one hour); the password is chosen from the link, which creates the account or replaces
+  its password. So an account always belongs to whoever reads the mailbox (no account registered with someone
+  else's address and the attacker's password, no separate email verification step), and the pages answer the same way
+  for known and unknown addresses: only the email says which case it is. Every request sends one email (a disabled
+  account none), so the response time does not tell the cases apart either. The link page uses the token only on POST:
+  link scanners in mail clients fetch with GET.
+- **After a password change** every session of the user is deleted (`json_extract` on the core `sessions` table, no
+  extra column), then the current one is logged in.
+- **Passwords**: 8 to 128 characters, no composition rules, not the email, and not breached according to Pwned Passwords
+  (ASVS 5.0 L2). The lookup is k-anonymous (5 characters of the SHA-1, padded answer) over `https://`, or from a local copy
+  with `file://`. Like email (D26), a failed lookup throws: the alternative, accepting the password unchecked, would
+  silently drop a security requirement. The external call is accepted because only the prefix leaves the server.
+- **Rate limits** (choosing them was left to this module by D25): failed logins 5 per account and IP and 50 per IP
+  every 15 minutes, 100 per account per hour from any IP; requests for a link 3 per email and 10 per IP per hour.
+  A tight per-account limit alone would let an attacker lock any user out.
+- **Roles**: the registration creates basic users (`AUTH_DEFAULT_ROLE`, `user`). Administrators and other roles come
+  from the seeds or from mechanisms chosen by the application, never from the registration.
+- **Navigation**: `auth_nav()` renders the account links (register and log in, or a greeting and log out). The core
+  layout does not include it, since it must work without the module; a project adds it to its `<nav>`, and the
+  dashboard layout will always show it.
+- **Links in emails** are built from `APP_URL`, never from the `Host` header (poisoned reset links).
+- **Logout** is POST only (CSRF), with a button on GET.
+
+## D29 — Module routes come from `PEIRCE_MODULES` (amends D5, D18, D24)
+
+D5 and D24 kept explicit `case` lines in the front controller's switch, separate from `PEIRCE_MODULES`. With many
+modules that is a second list to keep in step by hand, and `peirce new` would have to edit PHP code as text
+(or ship commented lines for the user to uncomment). So the front controller routes from the same list:
+
+- a module receives every request whose first segment is its name: the prefix is always the module's name, and
+  everything under it (`/blog`, `/blog/dashboard`…) is the module's own internal switch;
+- the front controller looks the segment up in `PEIRCE_MODULES` and requires `modules/<entry>/index.php`, built from
+  the entry of the constant: the URL selects among hand-written names, it never becomes part of a path (the reason
+  behind D5 still holds);
+- every listed module has an `index.php`; a module without pages has one that answers 404;
+- the names are checked at startup (`config_modules()`): lowercase letters, digits and dashes, no duplicates;
+- `peirce new` writes only the `PEIRCE_MODULES` line (D18), and functions, migrations and routes cannot disagree.
+
+The module serving the request is available to pages and layouts as `$g_module` (`null` for core pages).
+

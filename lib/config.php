@@ -28,3 +28,25 @@ function config_root(): string
 {
     return dirname(__DIR__);
 }
+
+/**
+ * The module list (PEIRCE_MODULES), checked: the names become directories and URL prefixes (D24, D29),
+ * so each one must be lowercase letters, digits and dashes, starting with a letter, and appear once.
+ * A wrong list is a bug: it throws.
+ *
+ * @param list<string> $modules
+ * @return list<string>
+ */
+function config_modules(array $modules): array
+{
+    foreach ($modules as $module) {
+        if (!is_string($module) || preg_match('/^[a-z][a-z0-9-]*$/', $module) !== 1) {
+            throw new LogicException('Invalid module name in PEIRCE_MODULES: ' . var_export($module, true));
+        }
+    }
+    if (count(array_unique($modules)) !== count($modules) || !array_is_list($modules)) {
+        throw new LogicException('PEIRCE_MODULES must be a list of distinct names');
+    }
+    return $modules;
+}
+

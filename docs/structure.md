@@ -34,8 +34,9 @@ Both the front controller and the CLI use it, so it never assumes an HTTP reques
 3. It computes `$g_route` (the path without query string) and `$g_hxRequest`, loads the session into `$g_session`
    and registers its saving at shutdown.
 4. Requests other than GET, HEAD and OPTIONS must pass the CSRF check; otherwise the answer is 403 and no page runs.
-5. It switches on the **first segment** of the path:
-   - a module receives every request under its prefix (`/blog`, `/blog/…`);
+5. It routes on the **first segment** of the path:
+   - if it is the name of a module in `PEIRCE_MODULES`, that module's `index.php` receives the request
+     (`/blog`, `/blog/…`), and `$g_module` holds its name (D29);
    - core pages answer only to their exact path (`/about`, but not `/about/` or `/about/x`);
    - anything else is a 404.
 6. The page's output becomes `$g_content`.
@@ -51,6 +52,7 @@ Variables of this scope have the `g_` prefix:
 |----------|--------|---------|
 | `$g_viewDir` | read | the `views/` directory, with a trailing `/` |
 | `$g_route` | read | request path without query string, e.g. `/blog/2026/post` |
+| `$g_module` | read | name of the module serving the request, `null` for core pages |
 | `$g_hxRequest` | read | `true` if only the fragment must be sent |
 | `$g_session` | through the `sess_*` and `csrf_*` functions | the session state (see [sess](libraries.md#sess)) |
 | `$g_title` | write | page title, required with the layout (see [view](libraries.md#view)) |
@@ -78,10 +80,12 @@ All configuration comes from environment variables (see [`config_get()`](librari
 | Variable | Default | Use |
 |----------|---------|-----|
 | `APP_NAME` | `Peirce` | site name, at the end of every page title and in the layout |
+| `APP_URL` | (required for links in emails) | public address of the site, e.g. `https://example.com`: absolute links are built from it, never from the `Host` header |
 | `MAIL_URL` | (required to send) | mail server: `smtp://…`, `smtps://…` or `log://` (see [mail](libraries.md#mail)) |
 | `MAIL_FROM` | (required to send) | sender address of every email |
 | `DB_PATH` | `database.sqlite` in the project root | SQLite file |
 | `SESSION_IDLE_TIMEOUT` | `7200` | seconds without requests after which a session expires |
 | `SESSION_LIFETIME` | `43200` | seconds after which a session expires however active |
+| `AUTH_PWNED_URL` | `https://api.pwnedpasswords.com/range/{prefix}` | auth module: where breached passwords are looked up (see [Modules](modules.md#auth)) |
 | `PEIRCE_ADDRESS` | `https://localhost:8443` | address in `Caddyfile.dev`; only `peirce test` changes it |
 | `PEIRCE_ADMIN` | `localhost:2019` | Caddy's admin API; `peirce test` turns it `off` |

@@ -60,11 +60,11 @@ that is why the bootstrap must also work without an HTTP context (`PHP_SAPI === 
 Target structure (parts marked * do not exist yet):
 
 ```
-public/index.php        front controller: require bootstrap → ob_start → switch → layout
+public/index.php        front controller: require bootstrap → ob_start → module or core page → layout
 bootstrap.php           the only place with side effects: loads lib/, then the modules in PEIRCE_MODULES (D24), registers the error handlers
 lib/                    framework libraries: function definitions only
 peirce                  project CLI (D10), commands in lib/cli.php
-modules/<name>/         functions.php (loaded by the bootstrap), index.php *, views/ *, migrations/ * (auth: functions only so far)
+modules/<name>/         functions.php (loaded by the bootstrap), index.php (pages under /<name>), views/, migrations/
 views/                  core pages; _layout.php is the default layout
 input.css               Tailwind source; public/css/style.css is generated, never edit it by hand
 Caddyfile.dev           development configuration (D13); production Caddyfile *
@@ -81,18 +81,21 @@ dev/hot-reload/         hot reload JS client, third-party, development only (D14
 
 ### Routing
 
-- The front controller's switch works on the **first segment** of the path (without query string).
+- The front controller routes on the **first segment** of the path (without query string).
 - Each page handles **every HTTP method** it receives (page controller): a form and its handling live in the same file.
-- A module receives every request under its prefix and does its own internal switch.
+- A module receives every request under `/<module name>` and does its own internal switch (D29):
+  the prefix is always the module's name, and every module in the list has an `index.php`.
 - Core pages (in `views/`) answer only to their exact path: `/about/x` and `/about/` are 404.
 - The list of modules is explicit: never pass parts of the URL to `require`. `PEIRCE_MODULES` in `bootstrap.php`
-  orders functions and migrations; the switch has its own `case` lines (D24).
+  is the only list: it orders functions and migrations and gives the routes (D24, D29). The front controller
+  requires the matching entry of the constant, never the URL segment itself. Do not add `case` lines for modules.
 
 ### Contract between front controller and modules/pages
 
 Files included via `require` share the scope of `public/index.php`. Variables of this scope
 have the `g_` prefix, so they are recognizable as globals wherever they appear.
-Pages and modules can read `$g_viewDir`, `$g_route` (path without query string) and `$g_hxRequest`
+Pages and modules can read `$g_viewDir`, `$g_route` (path without query string), `$g_module` (the module serving
+the request, `null` for core pages) and `$g_hxRequest`
 (true if only the fragment must be sent, see `http_wants_fragment()`), must set `$g_title` and `$g_description`
 when shown with the layout (the layout throws otherwise), can reassign `$g_layout`, and change
 `$g_session` only through the `sess_*`/`csrf_*` functions (by reference, D21). The front controller saves the

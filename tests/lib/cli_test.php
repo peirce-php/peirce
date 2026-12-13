@@ -123,7 +123,10 @@ return [
             'css' => ['/bin/tailwindcss', '-i', '/app/input.css', '-o', '/app/public/css/style.css', '--watch'],
             'mail' => ['/bin/mailpit', '--listen', '127.0.0.1:8025', '--smtp', '127.0.0.1:1025'],
         ], $plan['processes']);
-        test_assert_same(['MAIL_URL' => 'smtp://localhost:1025', 'MAIL_FROM' => 'noreply@peirce.test'], $plan['env']);
+        test_assert_same(
+            ['MAIL_URL' => 'smtp://localhost:1025', 'MAIL_FROM' => 'noreply@peirce.test', 'APP_URL' => 'https://localhost:8443'],
+            $plan['env'],
+        );
         test_assert_same([], $plan['notices']);
     },
 
@@ -134,9 +137,9 @@ return [
         test_assert_contains('Mailpit not found', $plan['notices'][0]);
     },
 
-    'dev keeps the mail configuration of the environment' => static function (): void {
+    'dev keeps the mail and URL configuration of the environment' => static function (): void {
         $plan = cli_dev_plan('/app', '/bin/frankenphp', ['tailwindcss' => '/bin/tailwindcss', 'mailpit' => '/bin/mailpit'],
-            ['MAIL_URL' => 'smtp://localhost:2525', 'MAIL_FROM' => 'me@example.com']);
+            ['MAIL_URL' => 'smtp://localhost:2525', 'MAIL_FROM' => 'me@example.com', 'APP_URL' => 'https://dev.example']);
         test_assert_same([], $plan['env']);
     },
 

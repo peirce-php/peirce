@@ -67,6 +67,23 @@ echo 'Hello, world!';</code></pre>
 </section>
 
 <section>
+    <h2>Navigation</h2>
+    <nav aria-label="Example: anonymous visitor">
+        <a href="/">Home</a>
+        <a href="/auth/register">Register</a>
+        <a href="/auth/login">Log in</a>
+    </nav>
+    <nav aria-label="Example: logged-in user">
+        <a href="/">Home</a>
+        <span>Hello, ada@example.com</span>
+        <form method="post" action="/auth/logout">
+            <?= csrf_field($g_session) ?>
+            <button data-variant="secondary outline">Log out</button>
+        </form>
+    </nav>
+</section>
+
+<section>
     <h2>Buttons</h2>
     <p>
         <button>Primary</button>
