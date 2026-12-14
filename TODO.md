@@ -84,8 +84,8 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] ASVS 5.0 L2 checklist (D44): `docs/security.md`, security events in the log, the site's words refused as passwords, no-store and Clear-Site-Data, `auth_disable()`/`auth_end_sessions()`
 - [x] Second factor, opt-in (D45): authenticator app (TOTP, QR code with `lib/qr.php`, recovery codes) and code by email, `/auth/verify`, `/auth/confirm`
 - [x] ASVS 7.5.2: users see their sessions and end them (dashboard profile)
-- [ ] ASVS 6.3.3: a second factor the application can make mandatory (enrolment at the first login)
-- [ ] ASVS 16.4.3: logs shipped to a separate system
+- [ ] ASVS 6.3.3: a second factor the application can make mandatory (enrolment at the first login) (after v0.1.0)
+- [ ] ASVS 16.4.3: logs shipped to a separate system (after v0.1.0)
 - [x] `peirce test` in CI (GitHub Actions): `.github/workflows/ci.yml`, with the deploy job (D43); the deploy job not yet run (no server)
 
 ## Documentation (D15)
@@ -93,7 +93,7 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] Set up `docs/` for GitHub Pages with Jekyll (`_config.yml`, `index.md`)
 - [x] Philosophy and principles (`docs/philosophy.md`)
 - [x] Project structure and the front controller / modules / pages contract
-- [ ] Reference of the `lib/` functions (written together with each library; done: config, log, errors, http, db, sess, security, validate, flash, ratelimit, view, mail, sitemap, qr, migrate, seed, test; server in production.md)
+- [x] Reference of the `lib/` functions (written together with each library; done: config, log, errors, http, db, sess, security, validate, flash, ratelimit, view, mail, sitemap, qr, migrate, seed, test; server in production.md)
 - [x] auth, dashboard, blog modules (`docs/modules.md`)
-- [ ] Project CLI (written together with each command; done: `new`, `test`, `migrate`, `seed`, `dev`, `harden`, `deploy`, `rollback`, `logs`, `backup`, `secrets`, `help`)
+- [x] Project CLI (written together with each command; done: `new`, `test`, `migrate`, `seed`, `dev`, `harden`, `deploy`, `rollback`, `logs`, `backup`, `secrets`, `help`)
 - [x] Enable GitHub Pages (branch `main`, directory `/docs`): https://peirce-php.github.io/peirce/
