@@ -864,6 +864,8 @@ function cli_new_files(string $root, string $name, array $modules): array
     foreach ($generated as $file => $content) {
         $files[$file] = ['content' => $content, 'framework' => false];
     }
+    // The framework's license travels with its code (MIT), under its own name: LICENSE is left to the project.
+    $files['PEIRCE-LICENSE'] = ['content' => $read('LICENSE'), 'framework' => true];
 
     $framework = array_filter($files, static fn(array $f): bool => $f['framework']);
     ksort($framework);

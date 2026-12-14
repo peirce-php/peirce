@@ -76,7 +76,8 @@ return [
         $framework = array_keys(array_filter($files, static fn(array $f): bool => $f['framework']));
         test_assert_same($framework, array_keys($lock['files']), 'the lock lists exactly the framework files');
         foreach ($lock['files'] as $path => $hash) {
-            test_assert_same(hash_file('sha256', config_root() . '/' . $path), $hash, $path);
+            $source = $path === 'PEIRCE-LICENSE' ? 'LICENSE' : $path; // the one file renamed in a project
+            test_assert_same(hash_file('sha256', config_root() . '/' . $source), $hash, $path);
         }
         foreach (['lib/db.php', 'public/index.php', 'views/_head.php', 'migrations/0001_sessions.sql', 'dev/hot-reload/index.js'] as $path) {
             test_assert_true($files[$path]['framework'] ?? false, "$path is a framework file");
@@ -114,6 +115,9 @@ return [
         test_assert_contains('Created shop (Peirce ', $created['stdout']);
         test_assert_true(is_executable($dir . '/shop/peirce'), './peirce is executable');
         test_assert_true(is_executable($dir . '/shop/.githooks/pre-push'), 'the pre-push hook is executable');
+        test_assert_same(file_get_contents(config_root() . '/LICENSE'), file_get_contents($dir . '/shop/PEIRCE-LICENSE'), 'the framework\'s license');
+        test_assert_true(!file_exists($dir . '/shop/LICENSE'), 'LICENSE is the project\'s to write');
+        test_assert_true(isset(json_decode((string) file_get_contents($dir . '/shop/peirce.lock'), true)['files']['PEIRCE-LICENSE']), 'a framework file');
         test_assert_same(cli_env_development(), file_get_contents($dir . '/shop/.env'), 'the development .env');
         test_assert_contains('.env', (string) file_get_contents($dir . '/shop/.gitignore'));
         test_assert_same(realpath($dir . '/shop'), cli_project_root($dir . '/shop/views'));

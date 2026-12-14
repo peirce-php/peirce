@@ -27,3 +27,9 @@ Three standalone binaries, no package manager:
 ./peirce dev     # https://localhost:8443, emails on http://localhost:8025; Ctrl+C stops everything (writes .env the first time)
 ./peirce test
 ```
+
+## License
+
+[MIT](LICENSE) © 2026 Massimiliano Bertinetti. A project made with `peirce new` gets this license as `PEIRCE-LICENSE`,
+for the framework's files in it; its own code is yours, under the license you choose. Third-party files keep their
+own licenses: htmx (`public/js/htmx.min.js`) and the hot reload client (`dev/hot-reload/`, MIT).

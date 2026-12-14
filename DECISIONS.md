@@ -471,7 +471,7 @@ The split of every file:
 | `VERSION`, `public/index.php`, `public/js/htmx.min.js` | `modules/<chosen>/`, `tests/modules/<chosen>/`, `tests/fixtures/<chosen>/` |
 | core `migrations/` | `views/home.php`, `about.php`, `_layout.php`, `403.php`, `404.php`, `429.php`, `500.php`, `_email.php` |
 | `views/_head.php`, `views/styleguide.php`, `views/hello.php`, `views/sitemap.php` | `input.css`, `public/favicon.svg`, `public/robots.txt`, `Caddyfile`, `Caddyfile.common`, `Caddyfile.dev` |
-| `dev/hot-reload/`, `.githooks/` | `seeds/`, `tests/views/`, `.gitignore`, a short `README.md` |
+| `dev/hot-reload/`, `.githooks/`, `PEIRCE-LICENSE` | `seeds/`, `tests/views/`, `.gitignore`, a short `README.md` |
 
 Not copied by `peirce new`: `docs/`, `DECISIONS.md`, `PRD.md`, `TODO.md`, `CLAUDE.md`, the framework's own tests and
 fixtures. A generated project will record the framework version and the checksum of every framework file
