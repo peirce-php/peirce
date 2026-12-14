@@ -157,6 +157,27 @@ sudo systemctl start myblog
 `<app>-backup.timer` installed by `peirce harden`, and at boot if the server was off at that time), and before every
 migration. The copies stay on the server: copies elsewhere (Litestream, the provider's snapshots) come later.
 
+## Deploying from CI
+
+Every project has `.github/workflows/ci.yml` (an application file, yours to change). On every push and pull request
+it builds the CSS and runs `peirce test`, with the FrankenPHP the server runs and a pinned Tailwind, both checked
+against their SHA-256. On a push to `main`, once the tests pass and the repository has a production environment, it
+runs `peirce deploy` too; one deploy at a time.
+
+CI deploys as `deploy` with a key of its own, never yours: if the key leaks, it gives the application, not the
+server, and you remove it from `/home/deploy/.ssh/authorized_keys` without touching your access. Once:
+
+```sh
+ssh-keygen -t ed25519 -N '' -C ci-deploy -f ci-deploy           # a key for CI only, without passphrase
+./peirce harden example.com --ci-key ci-deploy.pub              # the server accepts it, for deploy only
+gh secret set DEPLOY_SSH_KEY < ci-deploy                        # CI gets the private key
+ssh-keyscan example.com | gh secret set DEPLOY_KNOWN_HOSTS      # and the server's identity, so it connects to no other
+rm ci-deploy ci-deploy.pub
+./peirce secrets push                                           # the production environment: this turns the deploy on
+```
+
+Until `peirce secrets push` the deploy job is skipped, as it is in Peirce's own repository.
+
 ## Logs
 
 ```sh

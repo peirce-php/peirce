@@ -275,11 +275,13 @@ function server_sudoers(string $app): string
 /**
  * The script `peirce harden` runs as root on the server (D43). It can run again: each step leaves things as they
  * should be, whatever it finds. SSH is closed to root and passwords last, after the developer's key is in place.
- * $app must have passed server_app_problem(), $key server_public_key().
+ * $app must have passed server_app_problem(), $key and $ciKey server_public_key(). $ciKey, if given, is the key of
+ * deploys from CI: it opens only the deploy account.
  */
-function server_harden_script(string $app, string $key): string
+function server_harden_script(string $app, string $key, ?string $ciKey = null): string
 {
-    if (server_app_problem($app) !== null || preg_match('/^[a-z][a-z0-9-]*$/D', $app) !== 1 || server_public_key($key) !== $key) {
+    if (server_app_problem($app) !== null || preg_match('/^[a-z][a-z0-9-]*$/D', $app) !== 1 || server_public_key($key) !== $key
+        || ($ciKey !== null && server_public_key($ciKey) !== $ciKey)) {
         throw new InvalidArgumentException('Invalid application name or public key.');
     }
     $paths = server_paths($app);
@@ -288,6 +290,8 @@ function server_harden_script(string $app, string $key): string
     $values = [
         '{{APP}}' => $app,
         '{{KEY}}' => $key,
+        '{{CI_KEY}}' => $ciKey === null ? '' : "deploy_home=\$(getent passwd " . SERVER_DEPLOY . " | cut -d: -f6)\n"
+            . "grep -qxF '$ciKey' \"\$deploy_home/.ssh/authorized_keys\" || printf '%s\\n' '$ciKey' >> \"\$deploy_home/.ssh/authorized_keys\"\n",
         '{{ADMIN}}' => SERVER_ADMIN,
         '{{DEPLOY}}' => SERVER_DEPLOY,
         '{{VERSION}}' => SERVER_FRANKENPHP_VERSION,
@@ -357,7 +361,7 @@ function server_harden_script(string $app, string $key): string
             chmod 0600 "$home/.ssh/authorized_keys"
             grep -qxF '{{KEY}}' "$home/.ssh/authorized_keys" || printf '%s\n' '{{KEY}}' >> "$home/.ssh/authorized_keys"
         done
-        usermod -aG systemd-journal {{DEPLOY}}
+        {{CI_KEY}}usermod -aG systemd-journal {{DEPLOY}}
         if id -u {{APP}} > /dev/null 2>&1; then
             [ "$(getent passwd {{APP}} | cut -d: -f6)" = {{ROOT}} ] || fail 'the account {{APP}} exists and is not the application'"'"'s.'
         else

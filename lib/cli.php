@@ -105,7 +105,7 @@ function cli_help(): int
         Commands:
           new <name> [--with module,…]  create a project in ./<name>, with the modules and those they require
           dev            development environment: FrankenPHP, Tailwind in watch mode and Mailpit
-          harden [user@]host [--key file] [--print]
+          harden [user@]host [--key file] [--ci-key file] [--print]
                          prepare a Debian 13 server (first time as root@host, then as admin)
           deploy [host]  deploy the committed HEAD with .env.production (host: APP_DOMAIN by default)
           rollback [host]
@@ -148,9 +148,10 @@ function cli_test(array $args, string $root): int
 const CLI_HARDEN_KEYS = ['id_ed25519.pub', 'id_ecdsa.pub', 'id_rsa.pub'];
 
 /**
- * `peirce harden [user@]host [--key file] [--print]`: runs server_harden_script() as root on the server over SSH (D43).
- * The first time as root@host, then as admin (the default user). The key is the developer's public key, given or
- * found in $home/.ssh. --print writes the script instead of running it.
+ * `peirce harden [user@]host [--key file] [--ci-key file] [--print]`: runs server_harden_script() as root on the server
+ * over SSH (D43). The first time as root@host, then as admin (the default user). The key is the developer's public
+ * key, given or found in $home/.ssh; --ci-key adds the public key of deploys from CI, to the deploy account only.
+ * --print writes the script instead of running it.
  *
  * @param list<string> $args
  */
@@ -158,7 +159,7 @@ function cli_harden(array $args, string $home): int
 {
     $options = cli_harden_args($args, $home);
     if (is_string($options)) {
-        fwrite(STDERR, $options . PHP_EOL . 'Usage: peirce harden [user@]host [--key public-key-file] [--print]' . PHP_EOL);
+        fwrite(STDERR, $options . PHP_EOL . 'Usage: peirce harden [user@]host [--key public-key-file] [--ci-key public-key-file] [--print]' . PHP_EOL);
         return 2;
     }
     $problem = server_app_problem(PEIRCE_APP);
@@ -166,7 +167,7 @@ function cli_harden(array $args, string $home): int
         fwrite(STDERR, $problem . PHP_EOL);
         return 2;
     }
-    $script = server_harden_script(PEIRCE_APP, $options['key']);
+    $script = server_harden_script(PEIRCE_APP, $options['key'], $options['ci_key']);
     if ($options['print']) {
         fwrite(STDOUT, $script);
         return 0;
@@ -181,17 +182,19 @@ function cli_harden(array $args, string $home): int
  * The options of `peirce harden`, or the message that explains what is wrong with them.
  *
  * @param list<string> $args
- * @return array{user: string, host: string, key: string, print: bool}|string
+ * @return array{user: string, host: string, key: string, ci_key: ?string, print: bool}|string
  */
 function cli_harden_args(array $args, string $home): array|string
 {
     $target = null;
     $keyFile = null;
+    $ciKeyFile = null;
     $print = false;
     for ($i = 0; $i < count($args); $i++) {
         match (true) {
             $args[$i] === '--print' => $print = true,
             $args[$i] === '--key' && isset($args[$i + 1]) => $keyFile = $args[++$i],
+            $args[$i] === '--ci-key' && isset($args[$i + 1]) => $ciKeyFile = $args[++$i],
             $target === null && !str_starts_with($args[$i], '-') => $target = $args[$i],
             default => $target = '',
         };
@@ -211,7 +214,11 @@ function cli_harden_args(array $args, string $home): array|string
     if ($key === null) {
         return "$keyFile is not an SSH public key.";
     }
-    return [...$parsed, 'key' => $key, 'print' => $print];
+    $ciKey = $ciKeyFile === null ? null : (is_file($ciKeyFile) ? server_public_key((string) file_get_contents($ciKeyFile)) : null);
+    if ($ciKeyFile !== null && ($ciKey === null || $ciKey === $key)) {
+        return $ciKey === null ? "$ciKeyFile is not an SSH public key." : 'The CI key must be a key of its own, not yours.';
+    }
+    return [...$parsed, 'key' => $key, 'ci_key' => $ciKey, 'print' => $print];
 }
 
 /**
@@ -677,7 +684,7 @@ const CLI_FRAMEWORK_PATHS = [
 ];
 
 /** Application files copied as they are; the views not in CLI_FRAMEWORK_PATHS and the chosen modules are copied too. */
-const CLI_APP_PATHS = ['input.css', 'Caddyfile', 'Caddyfile.common', 'Caddyfile.dev', 'public/favicon.svg', 'seeds', 'tests/views'];
+const CLI_APP_PATHS = ['input.css', '.github/workflows/ci.yml', 'Caddyfile', 'Caddyfile.common', 'Caddyfile.dev', 'public/favicon.svg', 'seeds', 'tests/views'];
 
 /** Marks the end of the lines of .gitignore that a project needs: the ones after it are the framework repository's. */
 const CLI_GITIGNORE_MARKER = '# --- Framework repository only';

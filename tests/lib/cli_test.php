@@ -283,7 +283,18 @@ return [
         test_assert_true(!str_contains($private['stderr'] . $private['stdout'], 'BEGIN OPENSSH'), 'the private key is never printed');
     },
 
-    'harden --print writes the script for this project without connecting' => static function () use ($harden): void {
+    'harden --ci-key adds a key of its own for CI' => static function () use ($harden): void {
+        $keys = ['id_ed25519.pub' => 'ssh-ed25519 AAAAdev me', 'ci.pub' => 'ssh-ed25519 AAAAci ci'];
+        $result = $harden(['example.com', '--ci-key', '{home}/.ssh/ci.pub', '--print'], $keys);
+        test_assert_same(0, $result['code'], $result['stderr']);
+        test_assert_same(server_harden_script(PEIRCE_APP, 'ssh-ed25519 AAAAdev', 'ssh-ed25519 AAAAci'), $result['stdout']);
+        $same = $harden(['example.com', '--ci-key', '{home}/.ssh/id_ed25519.pub', '--print'], $keys);
+        test_assert_same(2, $same['code']);
+        test_assert_contains('a key of its own', $same['stderr']);
+        test_assert_same(2, $harden(['example.com', '--ci-key', '{home}/.ssh/missing.pub'], $keys)['code']);
+    },
+
+        'harden --print writes the script for this project without connecting' => static function () use ($harden): void {
         $result = $harden(['root@203.0.113.5', '--print'], ['id_ed25519.pub' => 'ssh-ed25519 AAAA']);
         test_assert_same(0, $result['code'], $result['stderr']);
         test_assert_same(server_harden_script(PEIRCE_APP, 'ssh-ed25519 AAAA'), $result['stdout']);

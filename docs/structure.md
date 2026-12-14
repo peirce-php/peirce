@@ -50,7 +50,7 @@ overwrites them.
 | `lib/` (with `lib/css/peirce.css`), `peirce`, `bootstrap.php` | `app.php` |
 | `VERSION`, `public/index.php`, `public/js/htmx.min.js` | `modules/` (as starter kits are: copied, then the project's) |
 | core `migrations/` | `views/home.php`, `about.php`, `_layout.php`, the error pages, `_email.php`, `seeds/` |
-| `views/_head.php`, `views/styleguide.php`, `views/hello.php`, `views/sitemap.php` | `input.css`, `public/favicon.svg`, `public/robots.txt` |
+| `views/_head.php`, `views/styleguide.php`, `views/hello.php`, `views/sitemap.php` | `input.css`, `.github/workflows/ci.yml`, `public/favicon.svg`, `public/robots.txt` |
 | `dev/hot-reload/`, `.githooks/`, `PEIRCE-LICENSE` (the framework's MIT license) | `Caddyfile`, `Caddyfile.common`, `Caddyfile.dev`, `tests/` |
 
 To change a style, override it in `input.css`; to change a page, edit the application's views. If you need to change a

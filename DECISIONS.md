@@ -470,7 +470,7 @@ The split of every file:
 | `lib/`, `lib/css/peirce.css`, `peirce`, `bootstrap.php` | `app.php` |
 | `VERSION`, `public/index.php`, `public/js/htmx.min.js` | `modules/<chosen>/`, `tests/modules/<chosen>/`, `tests/fixtures/<chosen>/` |
 | core `migrations/` | `views/home.php`, `about.php`, `_layout.php`, `403.php`, `404.php`, `429.php`, `500.php`, `_email.php` |
-| `views/_head.php`, `views/styleguide.php`, `views/hello.php`, `views/sitemap.php` | `input.css`, `public/favicon.svg`, `public/robots.txt`, `Caddyfile`, `Caddyfile.common`, `Caddyfile.dev` |
+| `views/_head.php`, `views/styleguide.php`, `views/hello.php`, `views/sitemap.php` | `input.css`, `.github/workflows/ci.yml`, `public/favicon.svg`, `public/robots.txt`, `Caddyfile`, `Caddyfile.common`, `Caddyfile.dev` |
 | `dev/hot-reload/`, `.githooks/`, `PEIRCE-LICENSE` | `seeds/`, `tests/views/`, `.gitignore`, a short `README.md` |
 
 Not copied by `peirce new`: `docs/`, `DECISIONS.md`, `PRD.md`, `TODO.md`, `CLAUDE.md`, the framework's own tests and
@@ -691,8 +691,13 @@ Decisions for v0.1.0; the commands are written one at a time, each with its test
 - **Backups**: `peirce backup` copies the database consistently with `VACUUM INTO`, also while the application writes;
   a systemd timer runs it every night and 14 copies are kept in `shared/backups/`. Off-server copies (Litestream to S3
   storage, provider snapshots) come after v0.1.0.
-- **Deploy from CI**: GitHub Actions runs `peirce test` on every push to `main` and, if it passes, `peirce deploy`,
-  with the SSH key and the production environment in secrets. Set up with the first public push.
+- **Deploy from CI**: GitHub Actions runs `peirce test` on every push and pull request and, on `main`, if it passes,
+  `peirce deploy`, with the SSH key and the production environment in secrets. The workflow is one file for the
+  framework and for every project (an application file): the deploy job runs only when the repository variable
+  `ENV_PRODUCTION_SHA256` exists, so never in Peirce's own repository. CI has an SSH key of its own, added by
+  `peirce harden --ci-key` to the deploy account only, and the server's host key as a secret (`ssh-keyscan`), so it
+  never trusts the first host that answers. FrankenPHP and Tailwind are pinned with their SHA-256; a test keeps
+  CI's FrankenPHP the same as the server's. YAML anchors avoid repeating the installation in the two jobs.
 - **The production environment** is `.env.production` on the developer's machine (ignored by git, `.env.*`), which
   `peirce deploy` writes to `/etc/<app>/env`; in CI the same content is a secret. GitHub secrets cannot be read back,
   so the two are compared by fingerprint: `peirce secrets push` uploads the file as one secret, `ENV_PRODUCTION`, and

@@ -1,0 +1,61 @@
+# CI (D43): the tests on every push and pull request; on main, when the repository has a production environment
+# (./peirce secrets push), the deploy too. FrankenPHP and Tailwind are the pinned releases, checked against their
+# SHA-256: FrankenPHP's must stay the one of SERVER_FRANKENPHP_VERSION in lib/server.php (a test checks it).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  FRANKENPHP_VERSION: 1.14.1
+  FRANKENPHP_SHA256: 7effb0b087cb6a3489d8364f4ae9307eadd9284d494ad146a743a104a400bc40
+  TAILWIND_VERSION: 4.3.5
+  TAILWIND_SHA256: e47695cee3f0d90623a91f3939b08bdee610eb5ad99340adff9d4145b284d6cc
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install FrankenPHP and Tailwind
+        run: &install |
+          mkdir -p "$HOME/.local/bin"
+          cd "$HOME/.local/bin"
+          curl -fsSL --proto '=https' -o frankenphp "https://github.com/php/frankenphp/releases/download/v$FRANKENPHP_VERSION/frankenphp-linux-x86_64"
+          curl -fsSL --proto '=https' -o tailwindcss "https://github.com/tailwindlabs/tailwindcss/releases/download/v$TAILWIND_VERSION/tailwindcss-linux-x64"
+          printf '%s  frankenphp\n%s  tailwindcss\n' "$FRANKENPHP_SHA256" "$TAILWIND_SHA256" | sha256sum --check
+          chmod +x frankenphp tailwindcss
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Build the CSS (the pages link it, the test server needs it)
+        run: tailwindcss -i input.css -o public/css/style.css --minify
+      - run: ./peirce test
+
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ENV_PRODUCTION_SHA256 != ''
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install FrankenPHP and Tailwind
+        run: *install
+      - name: Production environment and SSH key
+        env:
+          ENV_PRODUCTION: ${{ secrets.ENV_PRODUCTION }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          printf '%s\n' "$ENV_PRODUCTION" > .env.production
+          install -d -m 0700 "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 0600 "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+      - run: ./peirce deploy
+        env:
+          ENV_PRODUCTION_SHA256: ${{ vars.ENV_PRODUCTION_SHA256 }}

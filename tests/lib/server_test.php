@@ -154,8 +154,9 @@ return [
         test_assert_contains('tcp dport { 22, 80, 443 } accept', $rules);
         test_assert_contains('udp dport 443 accept', $rules);
         test_assert_contains('ct state established,related accept', $rules);
-        // nft needs CAP_NET_ADMIN even to check: it gets it in a network namespace of its own, where that is allowed.
-        exec('unshare -rn true 2>&1', $output, $namespaces);
+        // nft needs CAP_NET_ADMIN even to check: it gets it in a network namespace of its own, where that is allowed
+        // (not on every machine: GitHub's Ubuntu runners forbid such namespaces, and may lack nft).
+        exec('command -v nft > /dev/null && unshare -rn true 2>&1', $output, $namespaces);
         if ($namespaces === 0) {
             $result = $check(['unshare', '-rn', 'nft', '-c', '-f'], $rules);
             test_assert_same(0, $result['code'], $result['output']);
@@ -384,5 +385,20 @@ return [
         test_assert_true($a !== server_env_fingerprint(config_env_parse("A=1\nB=three\n")));
         test_assert_true($a !== server_env_fingerprint(config_env_parse("A=1\nB=two\nC=\n")), 'a new variable counts');
         test_assert_same(64, strlen($a));
+    },
+    'harden --ci-key opens the deploy account to the CI key, and nothing else' => static function (): void {
+        $script = server_harden_script('myblog', 'ssh-ed25519 AAAAdev', 'ssh-ed25519 AAAAci');
+        test_assert_same(2, substr_count($script, "'ssh-ed25519 AAAAci'"), 'one grep, one append');
+        test_assert_contains("deploy_home=\$(getent passwd deploy | cut -d: -f6)\ngrep -qxF 'ssh-ed25519 AAAAci' \"\$deploy_home/.ssh/authorized_keys\"", $script);
+        test_assert_true(!str_contains(server_harden_script('myblog', 'ssh-ed25519 AAAAdev'), 'deploy_home'), 'no CI key, no line');
+        test_assert_throws(InvalidArgumentException::class, static fn () => server_harden_script('myblog', 'ssh-ed25519 AAAAdev', "ssh-ed25519 AAAA'x"));
+    },
+
+    'CI installs the FrankenPHP the server runs' => static function (): void {
+        $workflow = (string) file_get_contents(config_root() . '/.github/workflows/ci.yml');
+        test_assert_contains("\n  FRANKENPHP_VERSION: " . SERVER_FRANKENPHP_VERSION . "\n", $workflow);
+        test_assert_contains("\n  FRANKENPHP_SHA256: " . SERVER_FRANKENPHP_SHA256['x86_64'] . "\n", $workflow);
+        test_assert_contains("vars.ENV_PRODUCTION_SHA256 != ''", $workflow, 'deploys only with a production environment');
+        test_assert_contains("ENV_PRODUCTION_SHA256: \${{ vars.ENV_PRODUCTION_SHA256 }}", $workflow, 'the fingerprint for peirce deploy');
     },
 ];

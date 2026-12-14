@@ -117,6 +117,7 @@ return [
         test_assert_true(is_executable($dir . '/shop/.githooks/pre-push'), 'the pre-push hook is executable');
         test_assert_same(file_get_contents(config_root() . '/LICENSE'), file_get_contents($dir . '/shop/PEIRCE-LICENSE'), 'the framework\'s license');
         test_assert_true(!file_exists($dir . '/shop/LICENSE'), 'LICENSE is the project\'s to write');
+        test_assert_true(is_file($dir . '/shop/.github/workflows/ci.yml'), 'the CI workflow');
         test_assert_true(isset(json_decode((string) file_get_contents($dir . '/shop/peirce.lock'), true)['files']['PEIRCE-LICENSE']), 'a framework file');
         test_assert_same(cli_env_development(), file_get_contents($dir . '/shop/.env'), 'the development .env');
         test_assert_contains('.env', (string) file_get_contents($dir . '/shop/.gitignore'));

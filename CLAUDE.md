@@ -89,7 +89,7 @@ A generated project gets two kinds of files. *Framework files* are never edited 
 replaces them: `VERSION`, `lib/` (with `lib/css/peirce.css`), `peirce`, `bootstrap.php`, `public/index.php`, `public/js/htmx.min.js`,
 core `migrations/`, `views/_head.php`, `views/styleguide.php`, `views/hello.php`, `views/sitemap.php`, `dev/hot-reload/`, `.githooks/`,
 `PEIRCE-LICENSE` (the framework's `LICENSE`, renamed in a project).
-*Application files* belong to the project: `app.php`, `modules/`, `seeds/`, `tests/views/`, the other `views/`, `input.css`, `public/favicon.svg`,
+*Application files* belong to the project: `app.php`, `modules/`, `seeds/`, `tests/views/`, the other `views/`, `input.css`, `.github/workflows/ci.yml`, `public/favicon.svg`,
 `public/robots.txt`, `Caddyfile`, `Caddyfile.common`, `Caddyfile.dev`.
 Keep project-specific choices out of framework files: if a framework file needs a project value, it reads it from `app.php`
 or from the environment.

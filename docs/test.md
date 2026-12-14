@@ -65,6 +65,13 @@ $e = test_assert_throws(DomainException::class, static fn() => auth_require(null
 test_assert_contains('access denied', $e->getMessage());
 ```
 
+## In CI
+
+`.github/workflows/ci.yml` runs `peirce test` on every push and pull request, on GitHub's Ubuntu runners: it installs
+FrankenPHP and Tailwind (pinned, checked against their SHA-256) and builds the CSS first, since the test server needs
+it. A test that needs a tool the runners may lack checks for it, and says so in a comment (see the nftables test in
+`tests/lib/server_test.php`). See [Production](production.md#deploying-from-ci) for the deploy job.
+
 ## HTTP integration tests
 
 Pages and modules are tested with real HTTP requests. On the first call to `test_http()` the runner starts FrankenPHP

@@ -82,14 +82,14 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] `peirce secrets push|check`, the fingerprint check in `peirce deploy`, pre-push hook (D43)
 - [x] Lighthouse 100/100 measured on a generated project (D40); repeat before every release
 - [ ] ASVS 5.0 L2 checklist
-- [ ] `peirce test` in CI (GitHub Actions) at the first public push
+- [ ] `peirce test` in CI (GitHub Actions): `.github/workflows/ci.yml`, with the deploy job (D43); checked off once green on GitHub
 
 ## Documentation (D15)
 
 - [x] Set up `docs/` for GitHub Pages with Jekyll (`_config.yml`, `index.md`)
 - [x] Philosophy and principles (`docs/philosophy.md`)
 - [x] Project structure and the front controller / modules / pages contract
-- [ ] Reference of the `lib/` functions (written together with each library; done: config, log, errors, http, db, sess, security, validate, flash, ratelimit, view, mail, migrate, seed, test)
+- [ ] Reference of the `lib/` functions (written together with each library; done: config, log, errors, http, db, sess, security, validate, flash, ratelimit, view, mail, sitemap, migrate, seed, test; server in production.md)
 - [x] auth, dashboard, blog modules (`docs/modules.md`)
-- [ ] Project CLI (written together with each command; done: `new`, `test`, `migrate`, `seed`, `dev`, `help`)
-- [ ] Enable GitHub Pages (branch `main`, directory `/docs`) at the first public push
+- [ ] Project CLI (written together with each command; done: `new`, `test`, `migrate`, `seed`, `dev`, `harden`, `deploy`, `rollback`, `logs`, `backup`, `secrets`, `help`)
+- [x] Enable GitHub Pages (branch `main`, directory `/docs`): https://peirce-php.github.io/peirce/
