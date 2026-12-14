@@ -7,15 +7,20 @@ Stack: FrankenPHP, SQLite, Tailwind 4, htmx 4. Documentation: [docs/](docs/index
 
 ## Installation
 
+Linux and macOS; on Windows, inside [WSL](https://learn.microsoft.com/windows/wsl/). Needs git and
+[FrankenPHP](https://frankenphp.dev) (see the requirements below).
+
 ```sh
-git clone https://github.com/peirce-php/peirce.git ~/.peirce
-ln -s ~/.peirce/peirce ~/.local/bin/peirce
+curl -fsSL https://raw.githubusercontent.com/peirce-php/peirce/main/install.sh | sh
 peirce new myblog --with blog     # see docs/cli.md
 ```
 
+The script clones Peirce into `~/.peirce`, links `~/.peirce/peirce` into `~/.local/bin` and, if that directory is not
+in your `PATH`, adds one line to the startup file of your shell (`.bashrc`, `.zshrc`, fish's `config.fish`, or
+`.profile`). Read it first if you prefer: [install.sh](install.sh). Running it again updates the clone.
+
 `peirce new` makes the project from the latest release on GitHub (`--version` picks another, `--local` copies the
-clone itself). Updating the global command is `git pull` in `~/.peirce`. Inside a project, `peirce <command>` runs the
-project's own `./peirce`.
+clone itself). Inside a project, `peirce <command>` runs the project's own `./peirce`.
 
 ## Development requirements
 

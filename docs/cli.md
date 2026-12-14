@@ -48,9 +48,30 @@ the number (`0.2.0`, without `-dev`) and commit; merge `develop` into `main`; ta
 the tag, and publish the GitHub release of the tag (`gh release create v0.2.0`); back on `develop`, set `VERSION` to
 the next number with `-dev`. A tag whose `VERSION` differs is refused by `peirce new`.
 
+### Installing the global `peirce`
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/peirce-php/peirce/main/install.sh | sh
+```
+
+`install.sh` (D47) works on Linux and macOS, and on Windows inside WSL; it is POSIX sh, so the user's own shell does
+not matter. It clones Peirce's `main` (the latest release) into `~/.peirce`, or updates the clone already there with
+`git pull --ff-only`; links `~/.peirce/peirce` into `~/.local/bin`; and, when that directory is not in the `PATH`,
+appends one line to the startup file of the user's shell, once:
+
+| `$SHELL` | File | Line |
+|----------|------|------|
+| zsh | `${ZDOTDIR:-~}/.zshrc` | `export PATH="$HOME/.local/bin:$PATH"` |
+| bash | `~/.bashrc` | `export PATH="$HOME/.local/bin:$PATH"` |
+| fish | `~/.config/fish/config.fish` | `fish_add_path "$HOME/.local/bin"` |
+| any other | `~/.profile` | `export PATH="$HOME/.local/bin:$PATH"` |
+
+`PEIRCE_HOME` and `PEIRCE_BIN` change the two directories. A `PEIRCE_HOME` that exists without being a clone stops
+it. It warns when FrankenPHP is not in the `PATH`: `peirce` runs on it.
+
 ### The global `peirce` inside a project
 
-The framework is installed by cloning it and linking its `peirce` into the `PATH` (D34). Run inside a project (the
+The framework is installed by cloning it and linking its `peirce` into the `PATH` (D34), which `install.sh` does. Run inside a project (the
 directory with `peirce.lock`, or any directory below it), the global `peirce` passes every command but `new` to the
 project's own `./peirce`, so `peirce dev` and `./peirce dev` are the same there. Elsewhere it works on the framework's
 directory.

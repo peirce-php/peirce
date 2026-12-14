@@ -3,7 +3,13 @@
 **The Pragmaticist Web Framework.** No Composer, no classes, just functions and modern PHP 8.6.
 Stack: FrankenPHP, SQLite, Tailwind 4, htmx 4.
 
-Development requirements (FrankenPHP, Tailwind CLI, Mailpit) are in the [README](https://github.com/peirce-php/peirce#readme).
+Peirce runs on Linux and macOS, and on Windows inside WSL: its CLI needs a Unix system (POSIX processes, `tar`,
+`ssh`). Installation and development requirements (FrankenPHP, Tailwind CLI, Mailpit) are in the
+[README](https://github.com/peirce-php/peirce#readme):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/peirce-php/peirce/main/install.sh | sh
+```
 
 > The documentation grows with the code: every part that is implemented is documented here (D15).
 

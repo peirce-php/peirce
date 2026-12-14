@@ -598,6 +598,12 @@ Lighthouse driving a headless Chromium-based browser (Vivaldi here); a rerun giv
 are accepted: the stylesheet is render-blocking (inlining it would need `style-src 'unsafe-inline'`, against the CSP of
 D9), and the hot reload files and the favicon have no long cache (development only, and D36).
 
+Measured again before v0.1.0 (Lighthouse 13.8, Vivaldi headless), adding the pages of D45: `/auth/verify` (email code
+and authenticator app), `/auth/confirm`, `/dashboard`, `/dashboard/profile` (also with the QR code). All 100, except
+SEO 63 on the dashboard pages: `is-crawlable`, because `robots.txt` disallows the reserved area on purpose (D36) and
+they need a login anyway. The new "Agentic browsing" category is 100 too. The environment effects above showed up again
+(a layout shift on `/auth/login`, a missing score on a post) and were gone on a rerun.
+
 ## D41 — Atom feed of the blog, sitemap of the site
 
 - **The sitemap is the site's, served by the core** at `/sitemap.xml` (`views/sitemap.php`, a framework file): the
@@ -778,3 +784,16 @@ data, logs). The ASVS text is not copied (it is CC BY-SA): each row says in our 
   tag pushed without updating `VERSION` is refused. No asset to build and upload, no checksum file next to the
   archive: a checksum from the same place adds nothing.
 - **Tags are `v` plus the number** (`v0.1.0`), with the number alone in `VERSION`.
+
+## D47 — `install.sh`: one command to install the global `peirce`
+
+- **`curl … | sh`, from `main`**: three manual steps (clone, link, `PATH`) become one, and `main` holds only releases
+  (the branch flow of the release, see docs/cli.md), so the script and the clone are always the latest release.
+- **POSIX sh, not bash**: it must run before anything is installed, whatever shell the user has. Everything is in
+  `main()`, called on the last line, so a download cut halfway runs nothing.
+- **It edits one startup file, once**: the one of `$SHELL` (zsh, bash, fish, else `.profile`), and only when
+  `~/.local/bin` is not already in the `PATH`; the line is not added twice, and the script says what it added.
+- **Run again, it updates** (`git pull --ff-only`); a clone with local changes is left alone, with a message.
+- **Unix only, said everywhere**: the CLI uses `pcntl_exec()`, `tar` and `ssh`, so Windows means WSL. No PowerShell
+  installer: it would install a CLI that cannot run there.
+- **Not a framework file**: projects do not get it; it lives in the repository root for raw.githubusercontent.com.
