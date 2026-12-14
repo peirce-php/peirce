@@ -8,6 +8,12 @@ declare(strict_types=1);
  */
 
 $frankenphp = ['x86_64' => str_repeat('a', 64), 'aarch64' => str_repeat('b', 64)];
+/**
+ * A unit as systemd-analyze verify can check it on this machine: it also checks that ExecStart exists, and FrankenPHP
+ * is in /usr/local/bin only on the server, so the copy points to the FrankenPHP running the tests.
+ */
+$verifiable = static fn (string $unit): string => str_replace('/usr/local/bin/frankenphp', PHP_BINARY, $unit);
+
 $key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDy+4ivhzMpynLnayst6u3XYg3sWZGW/OF9BO/xzl3xG';
 
 /** Runs $command on the file $content; returns its exit code and output. */
@@ -126,7 +132,7 @@ return [
         }
     },
 
-    'the service runs as the application, sandboxed, writing only to shared/ and its state directory' => static function (): void {
+    'the service runs as the application, sandboxed, writing only to shared/ and its state directory' => static function () use ($verifiable): void {
         $unit = server_unit('myblog');
         foreach ([
             'User=myblog', 'WorkingDirectory=/srv/myblog/current', 'ExecStart=/usr/local/bin/frankenphp run --config Caddyfile',
@@ -140,7 +146,7 @@ return [
         $dir = sys_get_temp_dir() . '/peirce-test-unit-' . bin2hex(random_bytes(4));
         mkdir($dir);
         try {
-            file_put_contents("$dir/myblog.service", $unit);
+            file_put_contents("$dir/myblog.service", $verifiable($unit));
             exec('systemd-analyze verify ' . escapeshellarg("$dir/myblog.service") . ' 2>&1', $output, $code);
             test_assert_same(0, $code, implode("\n", $output));
             test_assert_same([], $output, 'no warnings');
@@ -353,7 +359,7 @@ return [
         }
     },
 
-    'the nightly backup runs peirce backup in the live release, and harden enables it' => static function () use ($frankenphp): void {
+    'the nightly backup runs peirce backup in the live release, and harden enables it' => static function () use ($frankenphp, $verifiable): void {
         $units = server_backup_units('myblog');
         test_assert_contains("\nExecStart=/usr/local/bin/frankenphp php-cli peirce backup\n", $units['service']);
         test_assert_contains("\nConditionPathExists=/srv/myblog/current\n", $units['service']);
@@ -362,7 +368,7 @@ return [
         $dir = sys_get_temp_dir() . '/peirce-test-unit-' . bin2hex(random_bytes(4));
         mkdir($dir);
         try {
-            file_put_contents("$dir/myblog-backup.service", $units['service']);
+            file_put_contents("$dir/myblog-backup.service", $verifiable($units['service']));
             file_put_contents("$dir/myblog-backup.timer", $units['timer']);
             exec('systemd-analyze verify ' . escapeshellarg("$dir/myblog-backup.service") . ' ' . escapeshellarg("$dir/myblog-backup.timer") . ' 2>&1', $output, $code);
             test_assert_same(0, $code, implode("\n", $output));
