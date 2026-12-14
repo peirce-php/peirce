@@ -49,6 +49,9 @@ meet; this page cannot know its data and its rules.
   (D45), but nothing can require it yet: level 2 wants every login to be multi-factor. WebAuthn is not an option,
   it needs JavaScript in the page (D9). The email code does not count: ASVS does not accept email as a factor.
 - **Logs on a separate system (16.4.3).** Logs stay in the server's journal; the framework does not ship them yet.
+  The candidate is journald's own `systemd-journal-upload` to a `systemd-journal-remote` on another machine: it
+  authenticates with client certificates (mutual TLS), so it needs a small certificate authority that `peirce harden`
+  would have to manage. Until then a project can set it up by hand.
 - **Partial:** no firewall allowlist for outbound connections (13.2.4, 13.2.5); secrets without a vault (13.3.1);
   email-link tokens in the query string (14.2.1); no page for administrators to end sessions (7.4.5).
 
