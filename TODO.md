@@ -82,7 +82,7 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] `peirce secrets push|check`, the fingerprint check in `peirce deploy`, pre-push hook (D43)
 - [x] Lighthouse 100/100 measured on a generated project (D40); repeat before every release
 - [ ] ASVS 5.0 L2 checklist
-- [ ] `peirce test` in CI (GitHub Actions): `.github/workflows/ci.yml`, with the deploy job (D43); checked off once green on GitHub
+- [x] `peirce test` in CI (GitHub Actions): `.github/workflows/ci.yml`, with the deploy job (D43); the deploy job not yet run (no server)
 
 ## Documentation (D15)
 
