@@ -24,7 +24,9 @@ function mail_send(string $to, string $subject, string $text, ?string $html = nu
     $message = mail_message($from, view_site_name(), $to, $subject, $text, $htmlPage, time());
 
     if ($config['transport'] === 'log') {
-        log_info('Mail not sent (MAIL_URL=log://)', ['to' => $to, 'subject' => $subject, 'text' => $text]);
+        // The text may hold a link with a token (a password reset): only development logs it (ASVS 16.2.5).
+        log_info('Mail not sent (MAIL_URL=log://)', ['to' => $to, 'subject' => $subject]
+            + (config_is_development() ? ['text' => $text] : []));
         return;
     }
     mail_smtp_send($config, $from, $to, $message);

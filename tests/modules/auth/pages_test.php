@@ -88,6 +88,11 @@ $askLink = static function (string $path, string $email) use ($open, $post): arr
     return $post($path, ['email' => $email], $open($path));
 };
 
+/** The security events $event the test server logged so far (log_security), oldest first. */
+$events = static function (string $event): array {
+    return array_values(array_filter(test_http_log_entries(), static fn(array $e): bool => ($e['event'] ?? null) === $event));
+};
+
 $form = ['Content-Type' => 'application/x-www-form-urlencoded'];
 
 return [
@@ -178,6 +183,38 @@ return [
         test_assert_same(303, $response['status']);
         test_assert_same('/', $response['headers']['location'] ?? null);
         test_assert_true(!$loggedIn($cookie));
+    },
+
+    'login successes and failures are security events, failures without the email' => static function () use ($clean, $user, $open, $post, $events): void {
+        $clean();
+        $id = $user('ada@example.com', 'a quiet morning by the river');
+        $failed = count($events('auth.login.failed'));
+        $post('/auth/login', ['email' => 'ada@example.com', 'password' => 'nope'], $open('/auth/login'));
+        $entries = $events('auth.login.failed');
+        test_assert_same($failed + 1, count($entries));
+        test_assert_same('warn', array_last($entries)['level']);
+        test_assert_same(log_account('ada@example.com'), array_last($entries)['account']);
+        test_assert_same('/auth/login', array_last($entries)['path']);
+        test_assert_true(!str_contains(json_encode(array_last($entries)), 'ada@example.com'), 'no email in the log');
+        $post('/auth/login', ['email' => 'ada@example.com', 'password' => 'a quiet morning by the river'], $open('/auth/login'));
+        test_assert_same($id, array_last($events('auth.login.succeeded'))['user']);
+    },
+
+    'logout clears the browser cache and storage, and is logged' => static function () use ($clean, $user, $login, $open, $post, $events): void {
+        $clean();
+        $id = $user('ada@example.com', 'a quiet morning by the river');
+        $before = count($events('auth.logout'));
+        $response = $post('/auth/logout', [], $open('/auth/logout', $login('ada@example.com', 'a quiet morning by the river')));
+        test_assert_same('"cache", "storage"', $response['headers']['clear-site-data'] ?? null);
+        test_assert_same($before + 1, count($events('auth.logout')));
+        test_assert_same($id, array_last($events('auth.logout'))['user']);
+    },
+
+    'pages of a logged-in session are not stored by caches' => static function () use ($clean, $user, $login, $open): void {
+        $clean();
+        $user('ada@example.com', 'a quiet morning by the river');
+        $page = $open('/auth/logout', $login('ada@example.com', 'a quiet morning by the river'));
+        test_assert_contains('no-store', $page['response']['headers']['cache-control'] ?? '');
     },
 
     'an anonymous visitor is sent away from the logout page' => static function (): void {

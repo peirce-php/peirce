@@ -182,9 +182,23 @@ return [
             auth_password_errors('a quiet morning by the river', 'a quiet morning by the sea', 'ada@example.com', $pwned),
         );
         test_assert_same(
-            ['password' => 'Do not use your email address as your password.'],
+            ['password' => 'Do not use your email address or the name of this site as your password.'],
             auth_password_errors('Ada@example.com', 'Ada@example.com', 'ada@example.com', $pwned),
         );
+    },
+
+    'passwords cannot be the words of this site: email, its local part, site, project, domain, with digits around' => static function (): void {
+        $words = static fn(string $password, string $env = ''): string => test_php(
+            'require "bootstrap.php"; echo json_encode(auth_password_is_context_word(' . var_export($password, true) . ', "ada.lovelace@example.com"));',
+            $env === '' ? [] : ['APP_DOMAIN' => $env],
+        )['stdout'];
+        foreach (['ada.lovelace@example.com', 'Ada Lovelace', 'adalovelace1815', '2026' . PEIRCE_APP . '!', strtoupper(view_site_name())] as $password) {
+            test_assert_same('true', $words($password), $password);
+        }
+        test_assert_same('true', $words('Shop.example!', 'shop.example.org'), 'the domain without its last part');
+        test_assert_same('false', $words('a quiet morning by the river'));
+        test_assert_same('false', $words('ada'), 'too short to be checked (the length rule refuses it anyway)');
+        test_assert_same('false', $words('lovelace and the analytical engine'), 'a word inside a sentence is fine');
     },
 
     'auth_password_errors refuses breached passwords and accepts the others' => static function () use ($pwned): void {
@@ -270,6 +284,39 @@ return [
             ['c'],
             array_column(db_all("SELECT json_extract(data, '$.name') AS name FROM sessions", [], $pdo), 'name'),
         );
+    },
+
+    'auth_end_sessions ends the sessions of one user, or of every logged-in user, never the anonymous ones' => static function () use ($db, $user, $now): void {
+        $pdo = $db();
+        $ada = $user($pdo, 'ada@example.com', 'x');
+        $bob = $user($pdo, 'bob@example.com', 'x');
+        foreach ([[$ada, 'a'], [$ada, 'b'], [$bob, 'c'], [null, 'd']] as [$userId, $name]) {
+            $state = sess_load(null, $now, $pdo);
+            if ($userId !== null) {
+                sess_set($state, AUTH_SESSION_KEY, $userId);
+            }
+            sess_set($state, 'name', $name);
+            sess_save($state, $now, $pdo);
+        }
+        $names = static fn(): array => array_column(db_all("SELECT json_extract(data, '$.name') AS name FROM sessions ORDER BY name", [], $pdo), 'name');
+        test_assert_same(2, auth_end_sessions($ada, $pdo));
+        test_assert_same(['c', 'd'], $names());
+        test_assert_same(1, auth_end_sessions(null, $pdo));
+        test_assert_same(['d'], $names());
+    },
+
+    'auth_disable blocks the login and ends the sessions of the account' => static function () use ($db, $user, $now): void {
+        $pdo = $db();
+        $id = $user($pdo, 'ada@example.com', auth_password_hash('a quiet morning by the river'));
+        $state = sess_load(null, $now, $pdo);
+        sess_set($state, AUTH_SESSION_KEY, $id);
+        sess_save($state, $now, $pdo);
+        auth_disable($id, $now + 5, $pdo);
+        test_assert_same($now + 5, db_value('SELECT disabled_at FROM users WHERE id = ?', [$id], $pdo));
+        test_assert_same(0, db_value('SELECT count(*) FROM sessions', [], $pdo));
+        test_assert_same(null, auth_attempt('ada@example.com', 'a quiet morning by the river', $now + 6, $pdo));
+        auth_disable($id, $now + 9, $pdo);
+        test_assert_same($now + 5, db_value('SELECT disabled_at FROM users WHERE id = ?', [$id], $pdo), 'the first date stays');
     },
 
     'auth_link_url is built from APP_URL, never from the request' => static function (): void {
@@ -389,7 +436,8 @@ return [
             . ' $u = auth_user_by_email("grace@example.com", $pdo);'
             . ' echo json_encode([$u["role"], password_get_info($u["password_hash"])["algoName"],'
             . ' (int) db_value("SELECT count(*) FROM auth_tokens WHERE email = ?", ["grace@example.com"], $pdo)]);',
-            ['MAIL_URL' => 'log://', 'MAIL_FROM' => 'noreply@peirce.test', 'APP_URL' => 'https://example.test'],
+            // Development: only there does log:// write the text of the email, which this test reads.
+            ['MAIL_URL' => 'log://', 'MAIL_FROM' => 'noreply@peirce.test', 'APP_URL' => 'https://example.test', 'APP_ENV' => 'development'],
         );
         test_assert_same('["admin","argon2id",1]', $run['stdout'], $run['stderr']);
         test_assert_contains('Choose your password', $run['stderr']);

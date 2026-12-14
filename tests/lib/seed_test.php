@@ -102,7 +102,8 @@ return [
             test_assert_same(0, $production['code'], $production['stderr']);
             test_assert_same("Seeded auth/0001_admin.php\n", $production['stdout']);
             test_assert_contains('Choose your password', $production['stderr'], 'the invite email');
-            test_assert_contains('https://example.test/auth/password?token=', $production['stderr'], 'with its link');
+            test_assert_true(!str_contains($production['stderr'], 'token='), 'its link, with the token, never in production logs');
+            test_assert_contains('"event":"auth.invited"', $production['stderr'], 'the invite is a security event');
             $pdo = db_connect($db);
             test_assert_same('admin', db_value('SELECT role FROM users WHERE email = ?', ['admin@example.com'], $pdo));
             test_assert_same(0, (int) db_value('SELECT count(*) FROM posts', [], $pdo), 'no demo content in production');

@@ -202,17 +202,23 @@ function sess_gc(int $now, ?PDO $pdo = null): int
 }
 
 /**
- * End of the request: saves the session, sends the cookie if needed and, once every hundred requests,
+ * End of the request: saves the session, sends the cookie if needed (with Cache-Control: no-store, as every response
+ * of a session) and, once every hundred requests,
  * deletes the expired sessions. Called by the front controller at shutdown.
  */
 function sess_respond(array $session, int $now): void
 {
     $session = sess_save($session, $now);
     $cookie = sess_cookie($session);
-    if ($cookie !== null) {
+    if ($cookie !== null || $session['data'] !== []) {
         if (headers_sent($file, $line)) {
-            throw new LogicException("Session cookie not sent: output already started at $file:$line");
+            throw new LogicException("Session headers not sent: output already started at $file:$line");
         }
+        // A response for one session (a logged-in page, a form with its token) is never kept by a browser or a
+        // cache (ASVS 14.3.2). Anonymous pages without a session stay cacheable.
+        header('Cache-Control: no-store');
+    }
+    if ($cookie !== null) {
         header('Set-Cookie: ' . $cookie, false);
     }
     if (random_int(1, 100) === 1) {

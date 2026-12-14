@@ -29,6 +29,7 @@ header('Vary: HX-Request-Type');
 ob_start();
 if (!csrf_request_valid($g_session, $_SERVER, $_POST)) {
     // Deny by default (D22): the page never runs.
+    log_security('csrf.denied', ['sec_fetch_site' => $_SERVER['HTTP_SEC_FETCH_SITE'] ?? null]);
     http_response_code(403);
     require $g_viewDir . '403.php';
 } else {

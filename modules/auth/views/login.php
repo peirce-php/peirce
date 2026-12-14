@@ -36,9 +36,11 @@ if (http_method() === 'POST') {
         if ($userId !== null) {
             ratelimit_clear($limits['account_ip']['key']);
             auth_login($g_session, $userId);
+            log_security('auth.login.succeeded', ['user' => $userId]);
             http_redirect($next);
         }
         auth_limits_hit($limits, $now);
+        log_security('auth.login.failed', ['account' => log_account($email)]);
         $error = 'Incorrect email or password.';
     }
     http_response_code(422);

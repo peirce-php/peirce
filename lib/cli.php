@@ -403,16 +403,19 @@ function cli_deploy(array $args, string $root): int
     }
 }
 
+/** What a release leaves out (ASVS 15.2.3): production has no tests, documentation or development tools. */
+const CLI_RELEASE_EXCLUDED = ['tests', 'docs', 'dev'];
+
 /**
- * Writes $stage/release.tar: the files of HEAD (`git archive`), the CSS built with Tailwind, and REVISION with the
- * commit, so the server can tell which commit is live.
+ * Writes $stage/release.tar: the files of HEAD (`git archive`) but CLI_RELEASE_EXCLUDED, the CSS built with
+ * Tailwind, and REVISION with the commit, so the server can tell which commit is live.
  */
 function cli_deploy_archive(string $root, string $tailwind, string $stage, string $commit): void
 {
     cli_css($tailwind, $root, $stage . '/public/css/style.css');
     file_put_contents($stage . '/REVISION', $commit . "\n");
     $steps = [
-        ['git', 'archive', '--format=tar', '-o', $stage . '/release.tar', $commit],
+        ['git', 'archive', '--format=tar', '-o', $stage . '/release.tar', $commit, '--', '.', ...array_map(static fn (string $path): string => ":(exclude)$path", CLI_RELEASE_EXCLUDED)],
         ['tar', '-rf', $stage . '/release.tar', '-C', $stage, 'public/css/style.css', 'REVISION'],
     ];
     foreach ($steps as $step) {

@@ -4,10 +4,18 @@
 {
 	# The deploy restarts the service with systemd: no admin API is needed.
 	admin off
+	frankenphp {
+		# Errors go to the log and the user gets the generic page (lib/errors.php): never PHP's own message,
+		# not even for an error before the handlers exist. No X-Powered-By either.
+		php_ini display_errors 0
+		php_ini display_startup_errors 0
+		php_ini expose_php 0
+	}
 }
 
 # The www host is only a redirect to the site.
 www.{$APP_DOMAIN} {
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	redir https://{$APP_DOMAIN}{uri} permanent
 }
 

@@ -22,6 +22,7 @@ if (http_method() === 'POST') {
         }
         auth_limits_hit($limits, $now);
         auth_send_link($email, $now);
+        log_security('auth.link.requested', ['account' => log_account($email)]);
         flash_set($g_session, 'info', sprintf(
             'We sent an email to %s with a link to choose your password. It is valid for %d minutes.',
             $email,

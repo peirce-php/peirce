@@ -356,6 +356,11 @@ function server_harden_script(string $app, string $key, array $frankenphp, ?stri
         apt-get install -yq --no-install-recommends unattended-upgrades nftables sudo curl ca-certificates
         {{FILE_UPGRADES}}
         timedatectl set-timezone UTC
+        # A synchronized clock, for the timestamps of the logs (ASVS 16.2.2); chrony, if the image has it, is kept.
+        if ! command -v chronyd > /dev/null; then
+            apt-get install -yq --no-install-recommends systemd-timesyncd
+            timedatectl set-ntp true
+        fi
 
         step 'Accounts: {{ADMIN}} (sudo), {{DEPLOY}} (deploys only), {{APP}} (the application)'
         for user in {{ADMIN}} {{DEPLOY}}; do

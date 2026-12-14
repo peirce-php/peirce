@@ -23,12 +23,14 @@ if (http_method() === 'POST') {
     }
     if (auth_attempt($user['email'], validate_string($_POST, 'current_password'), $now) === null) {
         auth_limits_hit($limits, $now);
+        log_security('auth.reauthentication.failed', ['user' => $user['id']]);
         $errors = ['current_password' => 'This is not your current password.'];
     } else {
         $password = validate_string($_POST, 'password');
         $errors = auth_password_errors($password, validate_string($_POST, 'password_confirm'), $user['email']);
         if ($errors === []) {
             auth_login($g_session, auth_set_password($user['email'], $password, $now));
+            log_security('auth.password.changed', ['user' => $user['id']]);
             flash_set($g_session, 'success', 'Your password has been changed. Your other sessions have been logged out.');
             http_redirect('/dashboard/profile');
         }

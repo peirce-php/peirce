@@ -15,7 +15,10 @@ if (auth_user_id($g_session) === null) {
 }
 
 if (http_method() === 'POST') {
+    log_security('auth.logout', ['user' => auth_user_id($g_session)]);
     auth_logout($g_session);
+    // The browser drops what it cached or stored for the site while logged in (ASVS 14.3.1).
+    header('Clear-Site-Data: "cache", "storage"');
     flash_set($g_session, 'info', 'You have been logged out.');
     http_redirect('/');
 }

@@ -28,7 +28,9 @@ if (http_method() === 'POST') {
     $password = validate_string($_POST, 'password');
     $errors = auth_password_errors($password, validate_string($_POST, 'password_confirm'), $email);
     if ($errors === []) {
-        auth_login($g_session, auth_set_password($email, $password, time()));
+        $userId = auth_set_password($email, $password, time());
+        auth_login($g_session, $userId);
+        log_security('auth.password.set', ['user' => $userId]);
         flash_set($g_session, 'success', 'Your password has been saved and you are logged in.');
         http_redirect('/');
     }

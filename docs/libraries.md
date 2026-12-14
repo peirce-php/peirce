@@ -99,6 +99,25 @@ log_info('Post published', ['post_id' => $id]);
 
 Log fields for an exception: `exception` (class), `file`, `line` and, if present, `previous` with the cause.
 
+### `log_security(string $event, array $context = []): void`
+
+Logs a security event (ASVS 16.3): the message `Security event: <event>`, the field `event`, and over HTTP the client's
+`ip`, the `method` and the `path` (never the query string). Events ending in `.failed` or `.denied` are at `warn`
+level, the others at `info`. Name events `<area>.<what>[.<outcome>]`; the framework's are listed in
+[Security](security.md#logging). Never put passwords, tokens or email addresses in `$context`: use a user id, or
+`log_account()`.
+
+```php
+log_security('blog.post.deleted', ['user' => $userId, 'post' => $id]);
+// {"level":"info","msg":"Security event: blog.post.deleted","event":"blog.post.deleted","ip":"203.0.113.9",...}
+```
+
+### `log_account(string $email): string`
+
+A stable, short pseudonym of an email address for the log: the first 16 hexadecimal characters of the SHA-256 of the
+trimmed, lowercase address. The same account always gives the same value, so failed logins can be correlated without
+the address being in the log.
+
 ## http
 
 HTTP request and response. Functions that read the request accept the values as a parameter,
@@ -184,7 +203,9 @@ How it works:
 - no cookie and no database row until something is stored;
 - a session expires after `SESSION_IDLE_TIMEOUT` seconds without requests (default 7200) and in any case
   `SESSION_LIFETIME` seconds after it was created or regenerated (default 43200);
-- expired sessions are deleted when they are used and, once every hundred requests, all together.
+- expired sessions are deleted when they are used and, once every hundred requests, all together;
+- a response that carries a session (a cookie sent, or data in it) gets `Cache-Control: no-store`, so no cache keeps
+  a page with someone's data or CSRF token; pages without a session can be cached.
 
 ### `sess_get(array $session, string $key, mixed $default = null): mixed`
 

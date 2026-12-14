@@ -17,4 +17,5 @@ Development requirements (FrankenPHP, Tailwind CLI, Mailpit) are in the [README]
 - [Seeds](seeds.md): data every installation needs, the first administrator, demo content
 - [Project CLI](cli.md): the `peirce` command
 - [Production](production.md): the server, how it is prepared, deploys, rollbacks, backups and logs
+- [Security](security.md): the OWASP ASVS 5.0 level 2 checklist, and the inventories it asks for
 - [Tests](test.md): how to write and run them, reference of `lib/test.php`

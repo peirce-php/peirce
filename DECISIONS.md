@@ -712,3 +712,28 @@ Decisions for v0.1.0; the commands are written one at a time, each with its test
   would deploy the old secret without noticing: `.githooks/pre-push`, versioned and enabled with `core.hooksPath` by
   `peirce secrets push`, calls `./peirce secrets check` (the logic stays in the CLI, tested) and blocks the push on a
   mismatch. Without a local `.env.production` (a push from another machine) it warns and lets the push through.
+
+## D44 — OWASP ASVS 5.0 level 2: the checklist and its choices
+
+The target set in the PRD is checked requirement by requirement in `docs/security.md`: every level 1 and 2
+requirement (253) with its status, and the inventories ASVS asks for (communications, components, keys, sensitive
+data, logs). The ASVS text is not copied (it is CC BY-SA): each row says in our words what the framework does.
+
+- **Statuses**: Met, Partial, Gap, App (it depends on the application's data and rules, the framework gives the
+  tools), N/A (technology the framework does not use: OAuth, WebRTC, GraphQL, uploads, JWT). A project that adds one
+  of them takes on its requirements.
+- **Security events through one function**, `log_security()`, with dotted names (`auth.login.failed`), `warn` for
+  failures and denials: one field to filter on in the journal. Failed logins log `log_account()`, a short hash of the
+  email, never the email: the logs are less sensitive than the database, and the hash still correlates attempts.
+- **The site's own words** are refused as passwords (6.2.11) from what the framework already knows (email, site and
+  project name, domain) plus `AUTH_CONTEXT_WORDS` for the project's.
+- **Sessions with data are never cached** (`Cache-Control: no-store` from `sess_respond()`), pages without a session
+  stay cacheable; logout sends `Clear-Site-Data`.
+- **Administrators end sessions with functions, not pages yet**: `auth_disable()` and `auth_end_sessions()`.
+- **Production PHP never displays errors** (`php_ini` in the production `Caddyfile`): the handlers already show a
+  generic page, this covers what happens before they exist.
+- **Releases carry only what runs**: `tests/`, `docs/` and `dev/` stay out of the archive.
+- **Timeouts kept at 2 hours idle and 12 hours absolute**, justified by the kind of site Peirce is for; a project with
+  more sensitive data shortens them through the environment.
+- **Open gaps**, in the TODO: multi-factor authentication (TOTP, since WebAuthn needs JavaScript in the page, D9),
+  users listing and ending their own sessions, logs shipped to a separate system.

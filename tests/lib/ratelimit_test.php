@@ -76,6 +76,7 @@ return [
         );
         test_assert_same(0, $run['code'], $run['stderr']);
         test_assert_contains('status=429', $run['stderr']);
+        test_assert_contains('"event":"ratelimit.denied"', $run['stderr']);
         test_assert_contains('<h1>Too many requests</h1>', $run['stdout']);
         test_assert_true(!str_contains($run['stdout'], 'secret'), 'earlier output discarded');
         test_assert_true(!str_contains($run['stdout'], 'page ran'), 'the page stops');

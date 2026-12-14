@@ -201,6 +201,7 @@ return [
         test_assert_contains('/download/v' . SERVER_FRANKENPHP_VERSION . '/frankenphp-linux-$arch', $script);
         test_assert_contains("put /etc/sudoers.d/peirce 0440 root:root 'visudo -cqf'", $script);
         test_assert_contains("put /etc/nftables.conf 0755 root:root 'nft -c -f'", $script);
+        test_assert_contains('timedatectl set-ntp true', $script, 'a synchronized clock for the logs');
         $previous = 0;
         foreach (["step 'Accounts", "step 'FrankenPHP", "step 'The myblog.service service and the nightly backup", "step 'Firewall", "step 'SSH", 'systemctl reload ssh', "step 'Done'"] as $step) {
             $position = strpos($script, $step);

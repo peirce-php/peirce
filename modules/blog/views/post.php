@@ -38,7 +38,7 @@ if (http_method() === 'POST') {
             http_redirect($back);
         }
         // Ownership is checked on the server: the button is only shown to the author, but that is not a protection.
-        ($comment['user_id'] === $user['id'] || auth_can(AUTH_POLICY, $user['role'], dashboard_permission('blog'))) || auth_deny();
+        ($comment['user_id'] === $user['id'] || auth_can(AUTH_POLICY, $user['role'], dashboard_permission('blog'))) || auth_deny($user['id']);
         blog_comment_delete($comment['id']);
         flash_set($g_session, 'info', 'The comment has been deleted.');
         http_redirect($back);

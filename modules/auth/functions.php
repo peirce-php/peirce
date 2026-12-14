@@ -43,6 +43,15 @@ const AUTH_POLICY = [
     AUTH_DEFAULT_ROLE => [],
 ];
 
+/**
+ * Words of this site that nobody should use as a password (ASVS 6.1.2, 6.2.11), besides the ones auth_password_errors()
+ * adds by itself: the site's name, the project's name, the domain and the user's email. Add the project's own:
+ * product names, the organization, internal code names.
+ *
+ * @var list<string>
+ */
+const AUTH_CONTEXT_WORDS = [];
+
 /** Seconds a link to set a password stays valid (registration and password reset, D28). */
 const AUTH_TOKEN_LIFETIME = 3600;
 
@@ -153,10 +162,12 @@ function auth_can(array $policy, ?string $role, string $permission): bool
 
 /**
  * Stops the page with 403 Forbidden: anything printed so far is discarded and the generic 403 page is sent.
- * Use it for every failed authorization check: `auth_can(...) || auth_deny();`.
+ * The refusal is logged (ASVS 16.3.2), with the user when given.
+ * Use it for every failed authorization check: `auth_can(...) || auth_deny($user['id']);`.
  */
-function auth_deny(): never
+function auth_deny(?int $userId = null): never
 {
+    log_security('authz.denied', ['user' => $userId]);
     errors_respond(403, '403.php');
     exit;
 }
@@ -208,10 +219,29 @@ function auth_password_errors(string $password, string $confirm, string $email, 
     return match (true) {
         $errors !== [] => $errors,
         $password !== $confirm => ['password_confirm' => 'The two passwords do not match.'],
-        strcasecmp(trim($password), $email) === 0 => ['password' => 'Do not use your email address as your password.'],
+        auth_password_is_context_word($password, $email) => ['password' => 'Do not use your email address or the name of this site as your password.'],
         auth_password_pwned($password, $pwnedUrl) => ['password' => 'This password has appeared in a data breach: choose another one.'],
         default => [],
     };
+}
+
+/**
+ * true if $password is one of the words of this site with at most some digits or symbols around it ("MyBlog2026!"):
+ * the user's email or its local part, the site's name, the project's name, the domain (APP_DOMAIN, with and without
+ * its last part) and AUTH_CONTEXT_WORDS. Case, spaces and symbols are ignored; words under 4 letters are not checked.
+ */
+function auth_password_is_context_word(string $password, string $email): bool
+{
+    $letters = static fn(string $text): string => (string) preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower($text));
+    $core = static fn(string $text): string => (string) preg_replace('/^\p{N}+|\p{N}+$/u', '', $letters($text));
+    $domain = config_get('APP_DOMAIN', '');
+    $words = [
+        $email, explode('@', $email)[0], view_site_name(), PEIRCE_APP, $domain,
+        str_contains($domain, '.') ? substr($domain, 0, (int) strrpos($domain, '.')) : '',
+        ...AUTH_CONTEXT_WORDS,
+    ];
+    $candidates = array_filter(array_map($letters, $words), static fn(string $word): bool => mb_strlen($word) >= 4);
+    return in_array($letters($password), $candidates, true) || in_array($core($password), $candidates, true);
 }
 
 /**
@@ -249,6 +279,7 @@ function auth_pwned_fetch(string $url): string
                 'method' => 'GET',
                 'header' => ['Add-Padding: true', 'User-Agent: ' . view_site_name()],
                 'timeout' => 5,
+                'follow_location' => 0, // a redirect is an error, never a request to another host (ASVS 15.3.2)
                 'ignore_errors' => true,
             ],
             'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
@@ -320,7 +351,7 @@ function auth_set_password(string $email, string $password, int $now, ?PDO $pdo 
             $id = db_last_id($tx);
         } else {
             db_run('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', [$hash, $now, $id], $tx);
-            db_run("DELETE FROM sessions WHERE json_extract(data, '$." . AUTH_SESSION_KEY . "') = ?", [$id], $tx);
+            auth_end_sessions($id, $tx);
         }
         db_run('DELETE FROM auth_tokens WHERE email = ?', [$email], $tx);
         return $id;
@@ -387,6 +418,7 @@ function auth_invite(string $email, string $role, int $now, ?PDO $pdo = null): v
     }
     if ($user !== null) {
         db_run('UPDATE users SET role = ?, updated_at = ? WHERE id = ?', [$role, $now, $user['id']], $pdo);
+        log_security('auth.role.changed', ['user' => $user['id'], 'role' => $role]);
         return;
     }
     db_run(
@@ -395,6 +427,33 @@ function auth_invite(string $email, string $role, int $now, ?PDO $pdo = null): v
         $pdo,
     );
     auth_mail_link($email, 'invite', $now, $pdo);
+    log_security('auth.invited', ['account' => log_account($email), 'role' => $role]);
+}
+
+/**
+ * Disables the account $userId (ASVS 7.4.2): it can no longer log in or get a link, and every session it has ends
+ * now. The account and its data stay; to enable it again, set users.disabled_at back to NULL.
+ */
+function auth_disable(int $userId, int $now, ?PDO $pdo = null): void
+{
+    db_transaction(static function (PDO $tx) use ($userId, $now): void {
+        db_run('UPDATE users SET disabled_at = ?, updated_at = ? WHERE id = ? AND disabled_at IS NULL', [$now, $now, $userId], $tx);
+        auth_end_sessions($userId, $tx);
+    }, $pdo);
+    log_security('auth.account.disabled', ['user' => $userId]);
+}
+
+/**
+ * Ends every session of the user $userId, or of every user when null (ASVS 7.4.5): for an administrator after an
+ * incident, or for an application that changes a user's rights. Anonymous sessions stay. Returns how many ended.
+ */
+function auth_end_sessions(?int $userId, ?PDO $pdo = null): int
+{
+    $ended = $userId === null
+        ? db_run("DELETE FROM sessions WHERE json_extract(data, '$." . AUTH_SESSION_KEY . "') IS NOT NULL", [], $pdo)
+        : db_run("DELETE FROM sessions WHERE json_extract(data, '$." . AUTH_SESSION_KEY . "') = ?", [$userId], $pdo);
+    log_security('auth.sessions.ended', ['user' => $userId ?? 'all', 'sessions' => $ended]);
+    return $ended;
 }
 
 /**

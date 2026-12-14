@@ -19,7 +19,7 @@ tests/             tests, mirroring the structure of the code
 docs/              this documentation
 Caddyfile.common   the server rules shared by both configurations: compression, security headers and CSP, asset caching
 Caddyfile.dev      development configuration: localhost, hot reload
-Caddyfile          production configuration: APP_DOMAIN with automatic HTTPS, HSTS, www redirect, no admin API
+Caddyfile          production configuration: APP_DOMAIN with automatic HTTPS, HSTS, www redirect, no admin API, PHP errors never displayed
 ```
 
 ## Project configuration: `app.php`

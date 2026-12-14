@@ -61,7 +61,7 @@ function dashboard_require(array $session, string $route, ?string $permission = 
         http_redirect('/auth/login?next=' . rawurlencode($route));
     }
     if ($permission !== null && !auth_can(AUTH_POLICY, $user['role'], $permission)) {
-        auth_deny();
+        auth_deny($user['id']);
     }
     return $user;
 }

@@ -21,7 +21,8 @@ public key is the first of `~/.ssh/id_ed25519.pub`, `id_ecdsa.pub` and `id_rsa.p
 they should be, whatever it finds. In order, it:
 
 1. checks that the system is Debian 13;
-2. installs the updates, and `unattended-upgrades` for the security updates from then on; sets the time zone to UTC;
+2. installs the updates, and `unattended-upgrades` for the security updates from then on; sets the time zone to UTC
+   and keeps the clock synchronized (`systemd-timesyncd`, unless the image comes with chrony), for the logs;
 3. creates the accounts, each with your key: `admin`, for you, with sudo; `deploy`, used by deploys from your machine
    and from CI, which can do only what a deploy needs (see below); the application's system user, named like the
    project (`PEIRCE_APP`), without a shell or a key;
@@ -116,7 +117,8 @@ Without the variable on GitHub (no deploys from CI), it deploys and says so.
 What is deployed is what is committed: with uncommitted changes, or files git does not know, the deploy stops. It
 also stops when `.env.production` differs from the one on GitHub (see above).
 
-On your machine it builds the release: the files of `HEAD` (`git archive`), the minified CSS built with Tailwind (the
+On your machine it builds the release: the files of `HEAD` (`git archive`) except `tests/`, `docs/` and `dev/`
+(`CLI_RELEASE_EXCLUDED`: the server needs none of them), the minified CSS built with Tailwind (the
 server has no Tailwind), and a `REVISION` file with the commit. It sends it over SSH as the `deploy` account into
 `releases/<UTC time>-<commit>/`, then on the server:
 

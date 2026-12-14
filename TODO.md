@@ -81,7 +81,10 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] Deploy from the terminal (D43): `peirce deploy`, `rollback`, `backup` (with the nightly timer), `logs`; checked on a fake server, not yet on a real one
 - [x] `peirce secrets push|check`, the fingerprint check in `peirce deploy`, pre-push hook (D43)
 - [x] Lighthouse 100/100 measured on a generated project (D40); repeat before every release
-- [ ] ASVS 5.0 L2 checklist
+- [x] ASVS 5.0 L2 checklist (D44): `docs/security.md`, security events in the log, the site's words refused as passwords, no-store and Clear-Site-Data, `auth_disable()`/`auth_end_sessions()`
+- [ ] ASVS 6.3.3: multi-factor authentication (TOTP)
+- [ ] ASVS 7.5.2: users see their sessions and end them (dashboard profile)
+- [ ] ASVS 16.4.3: logs shipped to a separate system
 - [x] `peirce test` in CI (GitHub Actions): `.github/workflows/ci.yml`, with the deploy job (D43); the deploy job not yet run (no server)
 
 ## Documentation (D15)

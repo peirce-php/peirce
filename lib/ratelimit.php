@@ -85,6 +85,7 @@ function ratelimit_deny(int $retryAfter): never
     if (!headers_sent()) {
         header('Retry-After: ' . max(1, $retryAfter));
     }
+    log_security('ratelimit.denied', ['retry_after' => $retryAfter]);
     errors_respond(429, '429.php');
     exit;
 }

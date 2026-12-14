@@ -392,6 +392,10 @@ return [
         try {
             file_put_contents("$project/input.css", "@import \"tailwindcss\";\n");
             file_put_contents("$project/index.html", "<p class=\"underline\">x</p>\n");
+            foreach (CLI_RELEASE_EXCLUDED as $excluded) {
+                mkdir("$project/$excluded");
+                file_put_contents("$project/$excluded/x.md", "not on the server\n");
+            }
             file_put_contents("$project/.gitignore", ".env.*\n");
             file_put_contents("$project/.env.production", "APP_DOMAIN=example.com\nAPP_URL=https://example.com\n");
             $git('init', '-q');
@@ -412,7 +416,7 @@ return [
             cli_deploy_archive($project, (string) cli_dev_find('tailwindcss', (string) getenv('PATH')), "$dir/stage", $commit);
             exec('tar -tf ' . escapeshellarg("$dir/stage/release.tar"), $files);
             sort($files);
-            test_assert_same(['.gitignore', 'REVISION', 'index.html', 'input.css', 'public/css/style.css'], $files, '.env.production never leaves');
+            test_assert_same(['.gitignore', 'REVISION', 'index.html', 'input.css', 'public/css/style.css'], $files, '.env.production, tests, docs and dev never leave');
             exec('tar -xOf ' . escapeshellarg("$dir/stage/release.tar") . ' public/css/style.css', $css);
             test_assert_contains('underline', implode('', $css), 'Tailwind saw the committed files');
         } finally {

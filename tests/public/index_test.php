@@ -71,6 +71,7 @@ return [
         test_assert_contains("default-src 'self'", $csp);
         test_assert_contains("script-src 'self'", $csp);
         test_assert_contains("frame-ancestors 'none'", $csp);
+        test_assert_contains("base-uri 'none'", $csp);
         test_assert_true(!str_contains($csp, 'unsafe-inline') && !str_contains($csp, 'unsafe-eval'), 'no unsafe-*');
         test_assert_true(!isset($headers['server']) && !isset($headers['x-powered-by']), 'no Server or X-Powered-By');
     },
@@ -134,6 +135,7 @@ return [
         $response = test_http('GET', '/');
         test_assert_true(!isset($response['headers']['set-cookie']), 'no cookie');
         test_assert_true(!str_contains($response['body'], 'hx-headers'), 'no htmx token');
+        test_assert_true(!str_contains($response['headers']['cache-control'] ?? '', 'no-store'), 'public pages can be cached');
     },
 
     'a page with a form opens a session with a hardened cookie' => static function (): void {
@@ -142,6 +144,7 @@ return [
             preg_match('/^__Host-sid=[A-Za-z0-9_-]{43}; Path=\/; Secure; HttpOnly; SameSite=Lax$/', $response['headers']['set-cookie'] ?? '') === 1,
             $response['headers']['set-cookie'] ?? 'no cookie',
         );
+        test_assert_same('no-store', $response['headers']['cache-control'] ?? null, 'a response with a session is never cached');
     },
 
     'the form field and the htmx header carry the same token' => static function () use ($openSession): void {
@@ -206,6 +209,8 @@ return [
         $session = $openSession();
         $response = test_http('POST', '/styleguide', [...$form, 'Cookie' => '__Host-sid=' . $session['cookie'], 'Sec-Fetch-Site' => 'cross-site'], '_csrf=' . $session['token']);
         test_assert_same(403, $response['status']);
+        $denied = array_filter(test_http_log_entries(), static fn(array $e): bool => ($e['event'] ?? null) === 'csrf.denied');
+        test_assert_same('cross-site', array_last($denied)['sec_fetch_site'] ?? null, 'the rejection is a security event');
     },
 
     'an expired cookie is cleared' => static function () use ($openSession): void {

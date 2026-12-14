@@ -155,6 +155,12 @@ return [
         test_assert_same(0, $run['code'], $run['stderr']);
         test_assert_contains('"msg":"Mail not sent (MAIL_URL=log://)"', $run['stderr']);
         test_assert_contains('"subject":"Reset your password"', $run['stderr']);
+        test_assert_true(!str_contains($run['stderr'], 'Open the link'), 'outside development the text, with its links, stays out of the log');
+        $dev = test_php(
+            'require "bootstrap.php"; mail_send("ada@example.com", "Reset your password", "Open the link", "<p>Open</p>");',
+            ['MAIL_URL' => 'log://', 'MAIL_FROM' => 'noreply@example.com', 'APP_ENV' => 'development'],
+        );
+        test_assert_contains('"text":"Open the link"', $dev['stderr'], 'in development it is how you follow the links');
     },
 
     'mail_send without configuration throws' => static function (): void {

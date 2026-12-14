@@ -27,7 +27,7 @@ $require = static function (?string $role, ?string $permission, bool $disabled =
         unlink($db);
     }
     preg_match('/status=(\d+)/', $result['stderr'], $status);
-    return ['status' => (int) ($status[1] ?? 0), 'stdout' => $result['stdout']];
+    return ['status' => (int) ($status[1] ?? 0), 'stdout' => $result['stdout'], 'stderr' => $result['stderr']];
 };
 
 return [
@@ -83,6 +83,8 @@ return [
         $denied = $require('user', 'blog.dashboard');
         test_assert_same(403, $denied['status']);
         test_assert_true(!str_contains($denied['stdout'], 'page ran'), 'the page stops');
+        test_assert_contains('"event":"authz.denied"', $denied['stderr']);
+        test_assert_contains('"user":1', $denied['stderr']);
         test_assert_same('page ran for ada@example.com', $require('admin', 'blog.dashboard')['stdout']);
     },
 ];

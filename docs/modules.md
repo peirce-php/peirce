@@ -123,14 +123,20 @@ per account still slows down guessing from many addresses.
 
 ### Passwords
 
-Between 8 and 128 characters (`AUTH_PASSWORD_MIN_LENGTH`, `AUTH_PASSWORD_MAX_LENGTH`), no composition rules, not the
-email address, and not in [Pwned Passwords](https://haveibeenpwned.com/Passwords) (ASVS 5.0 L2). The lookup uses
+Between 8 and 128 characters (`AUTH_PASSWORD_MIN_LENGTH`, `AUTH_PASSWORD_MAX_LENGTH`), no composition rules, not
+one of the site's own words, and not in [Pwned Passwords](https://haveibeenpwned.com/Passwords) (ASVS 5.0 L2). The lookup uses
 k-anonymity: only the first 5 hexadecimal characters of the password's SHA-1 leave the server, and the answer is
 padded. If the lookup fails, the page fails (500): a password is never accepted unchecked.
 
 `AUTH_PWNED_URL` changes where the ranges come from, with a `{prefix}` placeholder: another `https://` mirror, or
 `file:///var/lib/pwned/{prefix}.txt` for a local copy of every range (for example made with the official downloader).
-Any other scheme is refused, so the prefix never travels in clear text.
+Any other scheme is refused, so the prefix never travels in clear text. A redirect is an error, never followed.
+
+The site's own words (ASVS 6.2.11) are the user's email and its local part, the site's name, the project's name
+(`PEIRCE_APP`), the domain (`APP_DOMAIN`, with and without its last part) and the words in `AUTH_CONTEXT_WORDS`, a
+list in `modules/auth/functions.php` for the project's own: product names, the organization, code names. Case,
+spaces, symbols and digits around a word do not make it acceptable (`MyBlog2026!`); words under 4 letters are not
+checked.
 
 ### Configuration
 
@@ -148,7 +154,8 @@ users (id, email UNIQUE COLLATE NOCASE, password_hash, role, disabled_at, create
 auth_tokens (id, email, expires_at)   -- id is the SHA-256 of the token sent by email
 ```
 
-Times are Unix timestamps. To disable an account set `disabled_at`; to give a role set `role`, or call `auth_invite()`.
+Times are Unix timestamps. To disable an account call `auth_disable()`, which also ends its sessions; to give a role
+call `auth_invite()`.
 The first administrator comes from the seed `auth/0001_admin.php` (see [Seeds](seeds.md)).
 
 ### Policy
@@ -197,7 +204,8 @@ and stores the user id in the session. Call it only after verifying the password
 
 ### `auth_logout(array &$session): void`
 
-Deletes the session and clears its cookie (`sess_destroy()`).
+Deletes the session and clears its cookie (`sess_destroy()`). The logout page also sends
+`Clear-Site-Data: "cache", "storage"`, so the browser drops what it kept of the logged-in pages.
 
 ### `auth_user_id(array $session): ?int`
 
@@ -216,10 +224,11 @@ Deny by default: no role, an unknown role or a permission not listed is `false`.
 Checks that depend on the data, such as ownership, are plain conditions in the page:
 `$post['author_id'] === $userId || auth_deny();`.
 
-### `auth_deny(): never`
+### `auth_deny(?int $userId = null): never`
 
 Stops the page with `403 Forbidden`: the output printed so far is discarded and `views/403.php` is sent
 inside the default layout (only the fragment for a partial htmx request). Use it for every failed authorization check.
+It logs the security event `authz.denied` with `$userId`: pass the logged-in user's id when there is one.
 
 ### `auth_user(array $session, ?PDO $pdo = null): ?array`
 
@@ -297,6 +306,21 @@ or a disabled account. The seed of the first administrator uses it, and so can a
 
 ```php
 auth_invite('editor@example.com', 'editor', time());   // 'editor' must be in AUTH_POLICY
+```
+
+### `auth_disable(int $userId, int $now, ?PDO $pdo = null): void`
+
+Disables the account: sets `disabled_at` (the first time only) and ends its sessions, in one transaction (ASVS 7.4.2),
+and logs `auth.account.disabled`. A disabled account can neither log in nor get links by email.
+
+### `auth_end_sessions(?int $userId, ?PDO $pdo = null): int`
+
+Ends every session of the user `$userId`, or of every logged-in user when `null` (ASVS 7.4.5): after an incident, or
+when an application changes what a user may do. Anonymous sessions stay. Returns how many ended and logs
+`auth.sessions.ended`.
+
+```php
+auth_end_sessions(null);   // everybody logs in again
 ```
 
 ### `auth_link_url(string $token): string`

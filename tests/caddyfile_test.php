@@ -30,6 +30,7 @@ return [
         }
         $common = (string) file_get_contents(config_root() . '/Caddyfile.common');
         test_assert_contains('Content-Security-Policy', $common);
+        test_assert_contains("base-uri 'none'", $common);
         test_assert_contains('immutable', $common);
     },
 
@@ -37,11 +38,12 @@ return [
         $config = $adapt('Caddyfile', ['APP_DOMAIN' => 'example.com']);
         test_assert_true($config !== null, 'Caddy accepts it');
         test_assert_same(true, $config['admin']['disabled'] ?? null);
+        test_assert_same(['display_errors' => '0', 'display_startup_errors' => '0', 'expose_php' => '0'], $config['apps']['frankenphp']['php_ini'] ?? null, 'no PHP error details');
         $json = json_encode($config, JSON_UNESCAPED_SLASHES);
         test_assert_contains('"host":["www.example.com"]', $json);
         test_assert_contains('"Location":["https://example.com{http.request.uri}"]', $json);
         test_assert_contains('"host":["example.com"]', $json);
-        test_assert_contains('"Strict-Transport-Security":["max-age=31536000; includeSubDomains"]', $json);
+        test_assert_same(2, substr_count($json, '"Strict-Transport-Security":["max-age=31536000; includeSubDomains"]'), 'on the www redirect too');
         test_assert_contains("default-src 'self'", $json);
         test_assert_true(!str_contains($json, 'mercure') && !str_contains($json, 'hot_reload') && !str_contains($json, 'hot-reload'), 'no development tools');
     },
