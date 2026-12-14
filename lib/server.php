@@ -8,12 +8,13 @@ declare(strict_types=1);
  * PEIRCE_APP: the code in /srv/<app>, the environment in /etc/<app>/env, the service <app>.service.
  */
 
-/** The FrankenPHP static binary installed on the server: the release and the SHA-256 GitHub publishes for it. */
+/**
+ * The FrankenPHP static binary installed on the server, and the architectures it is installed on. FrankenPHP rebuilds
+ * the binaries of a release in place (new libraries, same version), so the SHA-256 is not pinned here: `peirce harden`
+ * reads the one GitHub publishes for each, and accepts it only if FrankenPHP's own workflow attested the build.
+ */
 const SERVER_FRANKENPHP_VERSION = '1.14.1';
-const SERVER_FRANKENPHP_SHA256 = [
-    'x86_64' => '7effb0b087cb6a3489d8364f4ae9307eadd9284d494ad146a743a104a400bc40',
-    'aarch64' => '3dc20844b2cc67669fb861c86a67e5e05232e7548304e70e3cf48f8b187b4f4a',
-];
+const SERVER_ARCHITECTURES = ['x86_64', 'aarch64'];
 
 /** The developer's account (sudo) and the one deploys use, local or from CI (limited, see server_sudoers()). */
 const SERVER_ADMIN = 'admin';
@@ -275,14 +276,19 @@ function server_sudoers(string $app): string
 /**
  * The script `peirce harden` runs as root on the server (D43). It can run again: each step leaves things as they
  * should be, whatever it finds. SSH is closed to root and passwords last, after the developer's key is in place.
- * $app must have passed server_app_problem(), $key and $ciKey server_public_key(). $ciKey, if given, is the key of
- * deploys from CI: it opens only the deploy account.
+ * $app must have passed server_app_problem(), $key and $ciKey server_public_key(). $frankenphp is the SHA-256 of
+ * the FrankenPHP binary for each of SERVER_ARCHITECTURES. $ciKey, if given, is the key of deploys from CI: it opens
+ * only the deploy account.
+ *
+ * @param array<string, string> $frankenphp
  */
-function server_harden_script(string $app, string $key, ?string $ciKey = null): string
+function server_harden_script(string $app, string $key, array $frankenphp, ?string $ciKey = null): string
 {
+    $digestsOk = array_keys($frankenphp) === SERVER_ARCHITECTURES
+        && array_all($frankenphp, static fn (mixed $sha): bool => is_string($sha) && preg_match('/^[0-9a-f]{64}$/D', $sha) === 1);
     if (server_app_problem($app) !== null || preg_match('/^[a-z][a-z0-9-]*$/D', $app) !== 1 || server_public_key($key) !== $key
-        || ($ciKey !== null && server_public_key($ciKey) !== $ciKey)) {
-        throw new InvalidArgumentException('Invalid application name or public key.');
+        || ($ciKey !== null && server_public_key($ciKey) !== $ciKey) || !$digestsOk) {
+        throw new InvalidArgumentException('Invalid application name, public key or FrankenPHP checksum.');
     }
     $paths = server_paths($app);
     $file = static fn (string $path, string $mode, string $owner, string $content, string $check = ''): string =>
@@ -295,8 +301,8 @@ function server_harden_script(string $app, string $key, ?string $ciKey = null): 
         '{{ADMIN}}' => SERVER_ADMIN,
         '{{DEPLOY}}' => SERVER_DEPLOY,
         '{{VERSION}}' => SERVER_FRANKENPHP_VERSION,
-        '{{SHA_X86_64}}' => SERVER_FRANKENPHP_SHA256['x86_64'],
-        '{{SHA_AARCH64}}' => SERVER_FRANKENPHP_SHA256['aarch64'],
+        '{{SHA_X86_64}}' => $frankenphp['x86_64'],
+        '{{SHA_AARCH64}}' => $frankenphp['aarch64'],
         '{{ROOT}}' => $paths['root'],
         '{{RELEASES}}' => $paths['releases'],
         '{{CURRENT}}' => $paths['current'],

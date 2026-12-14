@@ -167,7 +167,12 @@ function cli_harden(array $args, string $home): int
         fwrite(STDERR, $problem . PHP_EOL);
         return 2;
     }
-    $script = server_harden_script(PEIRCE_APP, $options['key'], $options['ci_key']);
+    $frankenphp = cli_frankenphp_digests(config_get('PEIRCE_GITHUB_API', 'https://api.github.com'));
+    if (is_string($frankenphp)) {
+        fwrite(STDERR, $frankenphp . PHP_EOL);
+        return 1;
+    }
+    $script = server_harden_script(PEIRCE_APP, $options['key'], $frankenphp, $options['ci_key']);
     if ($options['print']) {
         fwrite(STDOUT, $script);
         return 0;
@@ -176,6 +181,34 @@ function cli_harden(array $args, string $home): int
     fwrite($pipes[0], $script);
     fclose($pipes[0]);
     return proc_close($process);
+}
+
+/**
+ * The SHA-256 of the FrankenPHP binaries of SERVER_FRANKENPHP_VERSION, by architecture, as GitHub publishes them for
+ * the release, each checked to have a build attestation in php/frankenphp (made by FrankenPHP's release workflow); or
+ * the message that explains what is missing. $api is GitHub's API (PEIRCE_GITHUB_API changes it, for the tests).
+ *
+ * @return array<string, string>|string
+ */
+function cli_frankenphp_digests(string $api): array|string
+{
+    // ignore_errors: a 404 (no attestation for a hash) is an answer to read, {"message": "Not Found"}, not a failure.
+    $get = static fn (string $path): mixed => json_decode((string) file_get_contents($api . $path, context: stream_context_create([
+        'http' => ['header' => "User-Agent: peirce\r\nAccept: application/vnd.github+json\r\n", 'timeout' => 30, 'ignore_errors' => true],
+    ])), true, flags: JSON_THROW_ON_ERROR);
+    $release = $get('/repos/php/frankenphp/releases/tags/v' . SERVER_FRANKENPHP_VERSION);
+    $digests = [];
+    foreach (SERVER_ARCHITECTURES as $arch) {
+        $asset = array_find($release['assets'] ?? [], static fn (array $a): bool => ($a['name'] ?? '') === "frankenphp-linux-$arch");
+        if (preg_match('/^sha256:([0-9a-f]{64})$/D', (string) ($asset['digest'] ?? ''), $match) !== 1) {
+            return "GitHub publishes no SHA-256 for FrankenPHP " . SERVER_FRANKENPHP_VERSION . " on $arch.";
+        }
+        if (($get('/repos/php/frankenphp/attestations/sha256:' . $match[1])['attestations'] ?? []) === []) {
+            return "The FrankenPHP " . SERVER_FRANKENPHP_VERSION . " binary for $arch has no build attestation from php/frankenphp: not installing it.";
+        }
+        $digests[$arch] = $match[1];
+    }
+    return $digests;
 }
 
 /**

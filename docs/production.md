@@ -26,8 +26,11 @@ they should be, whatever it finds. In order, it:
    and from CI, which can do only what a deploy needs (see below); the application's system user, named like the
    project (`PEIRCE_APP`), without a shell or a key;
 4. creates the directories (see [Server layout](#server-layout));
-5. installs FrankenPHP: the static binary of the GitHub release pinned in `lib/server.php`, checked against its
-   SHA-256, for `x86_64` or `aarch64`; it is downloaded only when the installed one is not that binary;
+5. installs FrankenPHP: the static binary of the release pinned in `lib/server.php` (`SERVER_FRANKENPHP_VERSION`), for
+   `x86_64` or `aarch64`. FrankenPHP rebuilds the binaries of a release in place, with updated libraries, so their
+   SHA-256 changes: before connecting, `peirce harden` reads from GitHub the one published now, and goes on only if
+   FrankenPHP's release workflow attested that build. The server checks the download against it, and downloads only
+   when the installed binary is not that one: running `peirce harden` again installs the latest rebuild;
 6. installs the systemd service, enabled but not started: the first deploy starts it. When a release is already live,
    it restarts it, for a new FrankenPHP or service. It also installs the timer of the nightly backup (see
    [Backups](#backups));
@@ -160,8 +163,8 @@ migration. The copies stay on the server: copies elsewhere (Litestream, the prov
 ## Deploying from CI
 
 Every project has `.github/workflows/ci.yml` (an application file, yours to change). On every push and pull request
-it builds the CSS and runs `peirce test`, with the FrankenPHP the server runs and a pinned Tailwind, both checked
-against their SHA-256. On a push to `main`, once the tests pass and the repository has a production environment, it
+it builds the CSS and runs `peirce test`, with the FrankenPHP the server runs (verified by its build attestation) and a
+pinned Tailwind (verified by its SHA-256). On a push to `main`, once the tests pass and the repository has a production environment, it
 runs `peirce deploy` too; one deploy at a time.
 
 CI deploys as `deploy` with a key of its own, never yours: if the key leaks, it gives the application, not the

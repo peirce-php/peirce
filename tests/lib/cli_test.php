@@ -91,9 +91,10 @@ $devEnd = static function (array $run): array {
  * @param array<string, string> $keys
  * @return array{code: int, stdout: string, stderr: string}
  */
-$harden = static function (array $args, array $keys): array {
+$harden = static function (array $args, array $keys) use (&$fakeGithub): array {
     $home = sys_get_temp_dir() . '/peirce-test-home-' . bin2hex(random_bytes(4));
     mkdir("$home/.ssh", 0700, true);
+    $fakeGithub("$home/github", ['x86_64' => str_repeat('a', 64), 'aarch64' => str_repeat('b', 64)]);
     try {
         foreach ($keys as $name => $content) {
             file_put_contents("$home/.ssh/$name", $content);
@@ -102,10 +103,29 @@ $harden = static function (array $args, array $keys): array {
         return test_php(
             "require 'bootstrap.php'; require 'lib/migrate.php'; require 'lib/seed.php'; require 'lib/server.php'; require 'lib/cli.php';\n"
             . 'exit(cli_main(' . var_export(['peirce', 'harden', ...$args], true) . ', getcwd()));',
-            ['HOME' => $home],
+            ['HOME' => $home, 'PEIRCE_GITHUB_API' => "file://$home/github"],
         );
     } finally {
         test_remove_dir($home);
+    }
+};
+
+/**
+ * Writes into $dir what GitHub's API answers about the FrankenPHP release: the release with the SHA-256 of each
+ * binary in $digests (architecture => hash), and an attestation for each hash in $attested (all by default).
+ *
+ * @param array<string, string> $digests
+ * @param list<string>|null $attested
+ */
+$fakeGithub = static function (string $dir, array $digests, ?array $attested = null): void {
+    mkdir("$dir/repos/php/frankenphp/releases/tags", 0700, true);
+    mkdir("$dir/repos/php/frankenphp/attestations");
+    $assets = array_map(static fn (string $arch, string $sha): array => ['name' => "frankenphp-linux-$arch", 'digest' => "sha256:$sha"], array_keys($digests), $digests);
+    file_put_contents("$dir/repos/php/frankenphp/releases/tags/v" . SERVER_FRANKENPHP_VERSION, json_encode(['assets' => [['name' => 'frankenphp-mac-arm64', 'digest' => 'sha256:' . str_repeat('c', 64)], ...$assets]]));
+    foreach ($digests as $sha) {
+        file_put_contents("$dir/repos/php/frankenphp/attestations/sha256:$sha", in_array($sha, $attested ?? $digests, true)
+            ? json_encode(['attestations' => [['bundle' => []]]])
+            : json_encode(['message' => 'Not Found', 'status' => '404'])); // GitHub's answer when there is none
     }
 };
 
@@ -283,11 +303,26 @@ return [
         test_assert_true(!str_contains($private['stderr'] . $private['stdout'], 'BEGIN OPENSSH'), 'the private key is never printed');
     },
 
+    'harden installs the FrankenPHP binaries GitHub publishes for the release, only if attested' => static function () use ($fakeGithub): void {
+        $dir = sys_get_temp_dir() . '/peirce-test-github-' . bin2hex(random_bytes(4));
+        $digests = ['x86_64' => str_repeat('1', 64), 'aarch64' => str_repeat('2', 64)];
+        try {
+            $fakeGithub("$dir/ok", $digests);
+            test_assert_same($digests, cli_frankenphp_digests("file://$dir/ok"));
+            $fakeGithub("$dir/unattested", $digests, [$digests['x86_64']]);
+            test_assert_contains('aarch64 has no build attestation', (string) cli_frankenphp_digests("file://$dir/unattested"));
+            $fakeGithub("$dir/missing", ['x86_64' => $digests['x86_64']]);
+            test_assert_contains('no SHA-256 for FrankenPHP ' . SERVER_FRANKENPHP_VERSION . ' on aarch64', (string) cli_frankenphp_digests("file://$dir/missing"));
+        } finally {
+            test_remove_dir($dir);
+        }
+    },
+
     'harden --ci-key adds a key of its own for CI' => static function () use ($harden): void {
         $keys = ['id_ed25519.pub' => 'ssh-ed25519 AAAAdev me', 'ci.pub' => 'ssh-ed25519 AAAAci ci'];
         $result = $harden(['example.com', '--ci-key', '{home}/.ssh/ci.pub', '--print'], $keys);
         test_assert_same(0, $result['code'], $result['stderr']);
-        test_assert_same(server_harden_script(PEIRCE_APP, 'ssh-ed25519 AAAAdev', 'ssh-ed25519 AAAAci'), $result['stdout']);
+        test_assert_same(server_harden_script(PEIRCE_APP, 'ssh-ed25519 AAAAdev', ['x86_64' => str_repeat('a', 64), 'aarch64' => str_repeat('b', 64)], 'ssh-ed25519 AAAAci'), $result['stdout']);
         $same = $harden(['example.com', '--ci-key', '{home}/.ssh/id_ed25519.pub', '--print'], $keys);
         test_assert_same(2, $same['code']);
         test_assert_contains('a key of its own', $same['stderr']);
@@ -297,7 +332,7 @@ return [
         'harden --print writes the script for this project without connecting' => static function () use ($harden): void {
         $result = $harden(['root@203.0.113.5', '--print'], ['id_ed25519.pub' => 'ssh-ed25519 AAAA']);
         test_assert_same(0, $result['code'], $result['stderr']);
-        test_assert_same(server_harden_script(PEIRCE_APP, 'ssh-ed25519 AAAA'), $result['stdout']);
+        test_assert_same(server_harden_script(PEIRCE_APP, 'ssh-ed25519 AAAA', ['x86_64' => str_repeat('a', 64), 'aarch64' => str_repeat('b', 64)]), $result['stdout']);
     },
 
     'backup copies the database beside it and keeps the newest copies' => static function (): void {

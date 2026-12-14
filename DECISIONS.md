@@ -634,8 +634,13 @@ for about 13 months, too short for a server). Ubuntu was left out for its snaps 
 
 Decisions for v0.1.0; the commands are written one at a time, each with its tests and documentation.
 
-- **FrankenPHP is the static binary** of the GitHub releases, with a pinned version and a verified checksum: the same
-  runtime as in development, PHP 8.6 inside. The apt packages of `pkg.henderkes.com` were considered: updates through
+- **FrankenPHP is the static binary** of the GitHub releases, with a pinned version: the same runtime as in
+  development, PHP 8.6 inside. Its checksum cannot be pinned: FrankenPHP rebuilds the binaries of the latest release in
+  place on a schedule (same version, updated libraries; found when CI failed the day after pinning one). What is
+  checked is where a build comes from: CI runs `gh attestation verify --repo php/frankenphp` (a Sigstore-signed build
+  provenance); `peirce harden` reads the SHA-256 GitHub publishes for the release and goes on only if php/frankenphp
+  has an attestation for it, then the server checks the download against that hash. Tailwind publishes no
+  attestations and has not rebuilt its assets: its checksum stays pinned in the workflow. The apt packages of `pkg.henderkes.com` were considered: updates through
   apt, but a third-party repository whose documentation lists PHP 8.2–8.5.
 - **One application per server** for now: only one FrankenPHP can bind ports 80 and 443, and several applications
   would share its configuration and restarts. To revisit when needed.

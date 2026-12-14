@@ -7,6 +7,7 @@ declare(strict_types=1);
  * them on the server (bash, visudo, nft, systemd-analyze), where they are installed.
  */
 
+$frankenphp = ['x86_64' => str_repeat('a', 64), 'aarch64' => str_repeat('b', 64)];
 $key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDy+4ivhzMpynLnayst6u3XYg3sWZGW/OF9BO/xzl3xG';
 
 /** Runs $command on the file $content; returns its exit code and output. */
@@ -163,12 +164,12 @@ return [
         }
     },
 
-    'SSH: keys only, no root, only admin and deploy, read before any provider drop-in' => static function (): void {
+    'SSH: keys only, no root, only admin and deploy, read before any provider drop-in' => static function () use ($frankenphp): void {
         $sshd = server_sshd();
         foreach (['PermitRootLogin no', 'PasswordAuthentication no', 'KbdInteractiveAuthentication no', 'AllowUsers admin deploy'] as $line) {
             test_assert_contains($line, $sshd);
         }
-        test_assert_contains('/etc/ssh/sshd_config.d/00-peirce.conf', server_harden_script('myblog', 'ssh-ed25519 AAAA'));
+        test_assert_contains('/etc/ssh/sshd_config.d/00-peirce.conf', server_harden_script('myblog', 'ssh-ed25519 AAAA', $frankenphp));
     },
 
     'sudoers: admin everything, deploy only the deploy commands; visudo accepts it' => static function () use ($check): void {
@@ -181,16 +182,16 @@ return [
         test_assert_same(0, $result['code'], $result['output']);
     },
 
-    'the harden script is valid bash, uses the values given, and closes SSH last' => static function () use ($check, $key): void {
-        $script = server_harden_script('myblog', $key);
+    'the harden script is valid bash, uses the values given, and closes SSH last' => static function () use ($check, $key, $frankenphp): void {
+        $script = server_harden_script('myblog', $key, $frankenphp);
         $result = $check(['bash', '-n'], $script);
         test_assert_same(0, $result['code'], $result['output']);
         test_assert_contains("set -euo pipefail\n", $script);
         test_assert_contains('VERSION_ID:-}" = 13', $script, 'Debian 13 only');
         test_assert_contains("grep -qxF '$key'", $script);
         test_assert_contains('useradd --system --user-group --home-dir /srv/myblog', $script);
-        test_assert_contains(SERVER_FRANKENPHP_SHA256['x86_64'], $script);
-        test_assert_contains(SERVER_FRANKENPHP_SHA256['aarch64'], $script);
+        test_assert_contains("x86_64) sum={$frankenphp['x86_64']} ;;", $script);
+        test_assert_contains("aarch64) sum={$frankenphp['aarch64']} ;;", $script);
         test_assert_contains('/download/v' . SERVER_FRANKENPHP_VERSION . '/frankenphp-linux-$arch', $script);
         test_assert_contains("put /etc/sudoers.d/peirce 0440 root:root 'visudo -cqf'", $script);
         test_assert_contains("put /etc/nftables.conf 0755 root:root 'nft -c -f'", $script);
@@ -202,10 +203,10 @@ return [
         }
     },
 
-    'the harden script refuses values it could not quote safely' => static function () use ($key): void {
-        test_assert_throws(InvalidArgumentException::class, static fn () => server_harden_script('myblog', "$key me@laptop"));
-        test_assert_throws(InvalidArgumentException::class, static fn () => server_harden_script("my'blog", $key));
-        test_assert_throws(InvalidArgumentException::class, static fn () => server_harden_script('deploy', $key));
+    'the harden script refuses values it could not quote safely' => static function () use ($key, $frankenphp): void {
+        test_assert_throws(InvalidArgumentException::class, static fn () => server_harden_script('myblog', "$key me@laptop", $frankenphp));
+        test_assert_throws(InvalidArgumentException::class, static fn () => server_harden_script("my'blog", $key, $frankenphp));
+        test_assert_throws(InvalidArgumentException::class, static fn () => server_harden_script('deploy', $key, $frankenphp));
     },
     'the production environment: APP_DOMAIN and its https APP_URL, no DB_PATH, values in single quotes' => static function () use ($envFile): void {
         $ok = ['APP_DOMAIN' => 'example.com', 'APP_URL' => 'https://example.com'];
@@ -352,12 +353,12 @@ return [
         }
     },
 
-    'the nightly backup runs peirce backup in the live release, and harden enables it' => static function (): void {
+    'the nightly backup runs peirce backup in the live release, and harden enables it' => static function () use ($frankenphp): void {
         $units = server_backup_units('myblog');
         test_assert_contains("\nExecStart=/usr/local/bin/frankenphp php-cli peirce backup\n", $units['service']);
         test_assert_contains("\nConditionPathExists=/srv/myblog/current\n", $units['service']);
         test_assert_contains("\nOnCalendar=*-*-* 03:00:00 UTC\n", $units['timer']);
-        test_assert_contains('systemctl enable --now myblog-backup.timer', server_harden_script('myblog', 'ssh-ed25519 AAAA'));
+        test_assert_contains('systemctl enable --now myblog-backup.timer', server_harden_script('myblog', 'ssh-ed25519 AAAA', $frankenphp));
         $dir = sys_get_temp_dir() . '/peirce-test-unit-' . bin2hex(random_bytes(4));
         mkdir($dir);
         try {
@@ -370,9 +371,9 @@ return [
         }
     },
 
-    'the scripts are read whole before they run, with nothing on standard input' => static function () use ($envFile): void {
+    'the scripts are read whole before they run, with nothing on standard input' => static function () use ($envFile, $frankenphp): void {
         foreach ([
-            server_harden_script('myblog', 'ssh-ed25519 AAAA'),
+            server_harden_script('myblog', 'ssh-ed25519 AAAA', $frankenphp),
             server_deploy_script(server_paths('myblog'), 'myblog', '20261213T090000Z-aaaaaaaaaaaa', $envFile, 'example.com'),
             server_rollback_script(server_paths('myblog'), 'example.com'),
         ] as $script) {
@@ -386,18 +387,18 @@ return [
         test_assert_true($a !== server_env_fingerprint(config_env_parse("A=1\nB=two\nC=\n")), 'a new variable counts');
         test_assert_same(64, strlen($a));
     },
-    'harden --ci-key opens the deploy account to the CI key, and nothing else' => static function (): void {
-        $script = server_harden_script('myblog', 'ssh-ed25519 AAAAdev', 'ssh-ed25519 AAAAci');
+    'harden --ci-key opens the deploy account to the CI key, and nothing else' => static function () use ($frankenphp): void {
+        $script = server_harden_script('myblog', 'ssh-ed25519 AAAAdev', $frankenphp, 'ssh-ed25519 AAAAci');
         test_assert_same(2, substr_count($script, "'ssh-ed25519 AAAAci'"), 'one grep, one append');
         test_assert_contains("deploy_home=\$(getent passwd deploy | cut -d: -f6)\ngrep -qxF 'ssh-ed25519 AAAAci' \"\$deploy_home/.ssh/authorized_keys\"", $script);
-        test_assert_true(!str_contains(server_harden_script('myblog', 'ssh-ed25519 AAAAdev'), 'deploy_home'), 'no CI key, no line');
-        test_assert_throws(InvalidArgumentException::class, static fn () => server_harden_script('myblog', 'ssh-ed25519 AAAAdev', "ssh-ed25519 AAAA'x"));
+        test_assert_true(!str_contains(server_harden_script('myblog', 'ssh-ed25519 AAAAdev', $frankenphp), 'deploy_home'), 'no CI key, no line');
+        test_assert_throws(InvalidArgumentException::class, static fn () => server_harden_script('myblog', 'ssh-ed25519 AAAAdev', $frankenphp, "ssh-ed25519 AAAA'x"));
     },
 
     'CI installs the FrankenPHP the server runs' => static function (): void {
         $workflow = (string) file_get_contents(config_root() . '/.github/workflows/ci.yml');
         test_assert_contains("\n  FRANKENPHP_VERSION: " . SERVER_FRANKENPHP_VERSION . "\n", $workflow);
-        test_assert_contains("\n  FRANKENPHP_SHA256: " . SERVER_FRANKENPHP_SHA256['x86_64'] . "\n", $workflow);
+        test_assert_contains("gh attestation verify frankenphp --repo php/frankenphp", $workflow, 'the build is FrankenPHP\'s, whatever its checksum');
         test_assert_contains("vars.ENV_PRODUCTION_SHA256 != ''", $workflow, 'deploys only with a production environment');
         test_assert_contains("ENV_PRODUCTION_SHA256: \${{ vars.ENV_PRODUCTION_SHA256 }}", $workflow, 'the fingerprint for peirce deploy');
     },
