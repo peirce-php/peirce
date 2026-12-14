@@ -378,4 +378,11 @@ return [
             test_assert_true(str_ends_with($script, "}\nmain < /dev/null\n"));
         }
     },
+    'the fingerprint of an environment depends on its values, not on order, comments or blank lines' => static function (): void {
+        $a = server_env_fingerprint(config_env_parse("A=1\nB='two'\n"));
+        test_assert_same($a, server_env_fingerprint(config_env_parse("# production\nB=two\n\nA=1")));
+        test_assert_true($a !== server_env_fingerprint(config_env_parse("A=1\nB=three\n")));
+        test_assert_true($a !== server_env_fingerprint(config_env_parse("A=1\nB=two\nC=\n")), 'a new variable counts');
+        test_assert_same(64, strlen($a));
+    },
 ];

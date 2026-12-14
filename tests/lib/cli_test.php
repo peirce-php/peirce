@@ -109,6 +109,43 @@ $harden = static function (array $args, array $keys): array {
     }
 };
 
+/**
+ * A project directory (a git repository) with a fake gh in bin/, which keeps the secret and the variable in files
+ * of gh/ and logs its arguments; "fail" in gh/fail makes every call fail as gh does without a network. Returns the
+ * directory and a runner of `peirce <args>` there that uses the fake gh.
+ *
+ * @return array{dir: string, run: Closure(list<string>, array<string, string>=): array{code: int, stdout: string, stderr: string}}
+ */
+$fakeGh = static function (): array {
+    $dir = sys_get_temp_dir() . '/peirce-test-gh-' . bin2hex(random_bytes(4));
+    mkdir("$dir/bin", 0700, true);
+    mkdir("$dir/gh");
+    file_put_contents("$dir/bin/gh", <<<'SH'
+        #!/bin/bash
+        echo "$*" >> "$FAKE_GH/log"
+        if [ -e "$FAKE_GH/fail" ]; then echo 'error connecting to api.github.com' >&2; exit 1; fi
+        case "$1 $2" in
+            'secret set') cat > "$FAKE_GH/secret" ;;
+            'variable set') printf '%s' "$5" > "$FAKE_GH/variable" ;;
+            'variable get')
+                if [ -e "$FAKE_GH/variable" ]; then cat "$FAKE_GH/variable"; echo; else echo "variable $3 was not found" >&2; exit 1; fi ;;
+            *) exit 2 ;;
+        esac
+        SH);
+    chmod("$dir/bin/gh", 0700);
+    exec('git init -q ' . escapeshellarg("$dir/project"));
+    $run = static function (array $args, array $env = []) use ($dir): array {
+        return test_php(
+            "require 'bootstrap.php'; require 'lib/migrate.php'; require 'lib/seed.php'; require 'lib/server.php'; require 'lib/cli.php';\n"
+            . 'exit(cli_main(' . var_export(['peirce', ...$args], true) . ', ' . var_export("$dir/project", true) . '));',
+            ['PATH' => "$dir/bin:" . getenv('PATH'), 'FAKE_GH' => "$dir/gh", 'ENV_PRODUCTION_SHA256' => '', ...$env],
+        );
+    };
+    return ['dir' => $dir, 'run' => $run];
+};
+
+$production = "APP_DOMAIN=example.com\nAPP_URL=https://example.com\nMAIL_URL='smtp://u:zq9secret@mail.example.com'\n";
+
 return [
     'with no command it shows the help' => static function () use ($peirce): void {
         $run = $peirce();
@@ -334,6 +371,81 @@ return [
             test_assert_contains('underline', implode('', $css), 'Tailwind saw the committed files');
         } finally {
             test_remove_dir($dir);
+        }
+    },
+
+    'secrets push uploads .env.production and its fingerprint, and enables the pre-push hook' => static function () use ($fakeGh, $production): void {
+        $gh = $fakeGh();
+        try {
+            $project = $gh['dir'] . '/project';
+            test_assert_same(2, $gh['run'](['secrets', 'push'])['code'], 'no .env.production');
+            file_put_contents("$project/.env.production", $production);
+            $result = $gh['run'](['secrets', 'push']);
+            test_assert_same(0, $result['code'], $result['stderr']);
+            test_assert_same($production, file_get_contents($gh['dir'] . '/gh/secret'), 'the file as it is');
+            test_assert_same(server_env_fingerprint(config_env_parse($production)), file_get_contents($gh['dir'] . '/gh/variable'));
+            test_assert_same('.githooks', trim((string) shell_exec('git -C ' . escapeshellarg($project) . ' config core.hooksPath')));
+            test_assert_true(!str_contains($result['stdout'] . $result['stderr'], 'zq9secret'), 'no value is printed');
+            test_assert_same(2, $gh['run'](['secrets'])['code']);
+            test_assert_same(2, $gh['run'](['secrets', 'pull'])['code']);
+        } finally {
+            test_remove_dir($gh['dir']);
+        }
+    },
+
+    'secrets check: same, different, or unchecked with the reason' => static function () use ($fakeGh, $production): void {
+        $gh = $fakeGh();
+        try {
+            $project = $gh['dir'] . '/project';
+            $none = $gh['run'](['secrets', 'check']);
+            test_assert_same(0, $none['code']);
+            test_assert_contains('No .env.production here', $none['stdout']);
+
+            file_put_contents("$project/.env.production", $production);
+            $notSet = $gh['run'](['secrets', 'check']);
+            test_assert_same(0, $notSet['code']);
+            test_assert_contains('No ENV_PRODUCTION_SHA256 on GitHub', $notSet['stdout']);
+
+            $gh['run'](['secrets', 'push']);
+            file_put_contents("$project/.env.production", "# reordered\n" . implode("\n", array_reverse(explode("\n", trim($production)))) . "\n");
+            $same = $gh['run'](['secrets', 'check']);
+            test_assert_same(0, $same['code'], $same['stderr']);
+            test_assert_contains('is the same as', $same['stdout']);
+
+            file_put_contents("$project/.env.production", $production . "ADMIN_EMAIL=me@example.com\n");
+            $different = $gh['run'](['secrets', 'check']);
+            test_assert_same(1, $different['code']);
+            test_assert_contains('run peirce secrets push', $different['stderr']);
+
+            touch($gh['dir'] . '/gh/fail');
+            $offline = $gh['run'](['secrets', 'check']);
+            test_assert_same(0, $offline['code'], 'a push is not blocked because GitHub cannot be reached');
+            test_assert_contains('error connecting to api.github.com', $offline['stdout']);
+
+            $ci = $gh['run'](['secrets', 'check'], ['ENV_PRODUCTION_SHA256' => server_env_fingerprint(config_env_parse($production))]);
+            test_assert_same(1, $ci['code'], 'in CI the fingerprint comes from the environment, not from gh');
+        } finally {
+            test_remove_dir($gh['dir']);
+        }
+    },
+
+    'the pre-push hook runs secrets check, and deploy stops when .env.production differs from GitHub' => static function () use ($fakeGh, $production): void {
+        $hook = (string) file_get_contents(config_root() . '/.githooks/pre-push');
+        test_assert_true(is_executable(config_root() . '/.githooks/pre-push'));
+        test_assert_contains("\nexec ./peirce secrets check\n", $hook);
+
+        $gh = $fakeGh();
+        try {
+            $project = $gh['dir'] . '/project';
+            file_put_contents("$project/.env.production", $production);
+            file_put_contents("$project/.gitignore", ".env.*\n");
+            exec('git -C ' . escapeshellarg($project) . ' add . && git -C ' . escapeshellarg($project) . ' -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qm first');
+            file_put_contents($gh['dir'] . '/gh/variable', str_repeat('0', 64));
+            $result = $gh['run'](['deploy']);
+            test_assert_same(1, $result['code']);
+            test_assert_contains('differs from the production environment on GitHub', $result['stderr']);
+        } finally {
+            test_remove_dir($gh['dir']);
         }
     },
 

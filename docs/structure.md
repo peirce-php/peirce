@@ -51,7 +51,7 @@ overwrites them.
 | `VERSION`, `public/index.php`, `public/js/htmx.min.js` | `modules/` (as starter kits are: copied, then the project's) |
 | core `migrations/` | `views/home.php`, `about.php`, `_layout.php`, the error pages, `_email.php`, `seeds/` |
 | `views/_head.php`, `views/styleguide.php`, `views/hello.php`, `views/sitemap.php` | `input.css`, `public/favicon.svg`, `public/robots.txt` |
-| `dev/hot-reload/` | `Caddyfile`, `Caddyfile.common`, `Caddyfile.dev`, `tests/` |
+| `dev/hot-reload/`, `.githooks/` | `Caddyfile`, `Caddyfile.common`, `Caddyfile.dev`, `tests/` |
 
 To change a style, override it in `input.css`; to change a page, edit the application's views. If you need to change a
 framework file, the framework probably needs a new option: say so upstream.

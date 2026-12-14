@@ -1,0 +1,4 @@
+#!/bin/sh
+# Enabled by ./peirce secrets push (D43). Stops a push while .env.production differs from the production environment
+# on GitHub, which CI would deploy. The check is ./peirce secrets check; git push --no-verify skips it once.
+exec ./peirce secrets check

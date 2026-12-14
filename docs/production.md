@@ -83,6 +83,26 @@ ADMIN_EMAIL=me@example.com
 `shared/`. A value cannot contain a single quote: on the server each value is written in single quotes, which systemd
 and the CLI both read literally, `$`, `#` and backslashes included.
 
+## The production environment in CI: `peirce secrets`
+
+To deploy from CI, GitHub needs the same `.env.production`. GitHub secrets cannot be read back, so the two copies are
+compared by fingerprint: the SHA-256 of the variables (sorted, so comments, order and blank lines do not count),
+which tells whether the values are the same without revealing them.
+
+```sh
+./peirce secrets push     # .env.production → secret ENV_PRODUCTION, fingerprint → variable ENV_PRODUCTION_SHA256
+./peirce secrets check    # is .env.production the one GitHub has?
+```
+
+Run `push` every time you change `.env.production`. It also enables the pre-push hook of the project
+(`.githooks/pre-push`), which runs `check` before every `git push` and stops it while the two differ: otherwise a push
+would make CI deploy the old environment. A push is not stopped when the comparison cannot be made, for example from a
+machine without `.env.production` or without network; the hook says so. `git push --no-verify` skips it once.
+
+`peirce deploy` makes the same check, and stops when they differ. In CI it reads the fingerprint from the
+`ENV_PRODUCTION_SHA256` environment variable (the workflow passes the repository variable), elsewhere it asks `gh`.
+Without the variable on GitHub (no deploys from CI), it deploys and says so.
+
 ## Deploying: `peirce deploy`
 
 ```sh
@@ -90,7 +110,8 @@ and the CLI both read literally, `$`, `#` and backslashes included.
 ./peirce deploy 203.0.113.5     # to another address, e.g. before the domain points to the server
 ```
 
-What is deployed is what is committed: with uncommitted changes, or files git does not know, the deploy stops.
+What is deployed is what is committed: with uncommitted changes, or files git does not know, the deploy stops. It
+also stops when `.env.production` differs from the one on GitHub (see above).
 
 On your machine it builds the release: the files of `HEAD` (`git archive`), the minified CSS built with Tailwind (the
 server has no Tailwind), and a `REVISION` file with the commit. It sends it over SSH as the `deploy` account into

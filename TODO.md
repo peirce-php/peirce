@@ -79,7 +79,7 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [x] Seeds (D37): `peirce seed`, run once, `*.dev.php` development only; first administrator from `ADMIN_EMAIL` with an invite link
 - [x] VPS hardening (Debian 13, D42, D43): `peirce harden`; checked with bash, visudo, nft and systemd-analyze, not yet run on a real server
 - [x] Deploy from the terminal (D43): `peirce deploy`, `rollback`, `backup` (with the nightly timer), `logs`; checked on a fake server, not yet on a real one
-- [ ] `peirce secrets push|check`, the fingerprint check in `peirce deploy`, pre-push hook (D43)
+- [x] `peirce secrets push|check`, the fingerprint check in `peirce deploy`, pre-push hook (D43)
 - [x] Lighthouse 100/100 measured on a generated project (D40); repeat before every release
 - [ ] ASVS 5.0 L2 checklist
 - [ ] `peirce test` in CI (GitHub Actions) at the first public push

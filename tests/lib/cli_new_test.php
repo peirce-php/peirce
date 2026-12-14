@@ -113,6 +113,7 @@ return [
         test_assert_same(0, $created['code'], $created['stderr']);
         test_assert_contains('Created shop (Peirce ', $created['stdout']);
         test_assert_true(is_executable($dir . '/shop/peirce'), './peirce is executable');
+        test_assert_true(is_executable($dir . '/shop/.githooks/pre-push'), 'the pre-push hook is executable');
         test_assert_same(cli_env_development(), file_get_contents($dir . '/shop/.env'), 'the development .env');
         test_assert_contains('.env', (string) file_get_contents($dir . '/shop/.gitignore'));
         test_assert_same(realpath($dir . '/shop'), cli_project_root($dir . '/shop/views'));

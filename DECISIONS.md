@@ -471,7 +471,7 @@ The split of every file:
 | `VERSION`, `public/index.php`, `public/js/htmx.min.js` | `modules/<chosen>/`, `tests/modules/<chosen>/`, `tests/fixtures/<chosen>/` |
 | core `migrations/` | `views/home.php`, `about.php`, `_layout.php`, `403.php`, `404.php`, `429.php`, `500.php`, `_email.php` |
 | `views/_head.php`, `views/styleguide.php`, `views/hello.php`, `views/sitemap.php` | `input.css`, `public/favicon.svg`, `public/robots.txt`, `Caddyfile`, `Caddyfile.common`, `Caddyfile.dev` |
-| `dev/hot-reload/` | `seeds/`, `tests/views/`, `.gitignore`, a short `README.md` |
+| `dev/hot-reload/`, `.githooks/` | `seeds/`, `tests/views/`, `.gitignore`, a short `README.md` |
 
 Not copied by `peirce new`: `docs/`, `DECISIONS.md`, `PRD.md`, `TODO.md`, `CLAUDE.md`, the framework's own tests and
 fixtures. A generated project will record the framework version and the checksum of every framework file
@@ -672,6 +672,11 @@ Decisions for v0.1.0; the commands are written one at a time, each with its test
 - **Releases are named `<UTC time>-<commit>`** (`20261213T090500Z-1a2b3c4d5e6f`): sorting the names sorts the
   releases, which is how the deploy keeps the last 5 and the rollback finds the previous one. The site is checked from
   the server (`curl --resolve` to 127.0.0.1), so a DNS or network problem on the way is not taken for a broken release.
+- **The fingerprint is of the variables, not of the file**: the SHA-256 of the parsed variables, sorted, one
+  `NAME=value` per line. A secret may come back from CI with another final newline, and a comment or a reordering
+  changes nothing deployed: only a different value is a difference. When the comparison cannot be made (no
+  `.env.production` on this machine, no fingerprint on GitHub, `gh` failing) the check says why and lets the push or
+  deploy go on; only a real difference stops them.
 - **What is deployed is what is committed**: `git archive` of HEAD plus the minified CSS built locally (the server
   needs no Tailwind), sent as a tar stream over SSH, without rsync. A dirty working tree stops the deploy.
 - **Deploy sequence**: extract into a new release and link `shared/`; back up the database (`peirce backup`, at every

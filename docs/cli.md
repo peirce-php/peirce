@@ -126,6 +126,15 @@ the last deploy left it. Run it again to go back further.
 The last 200 lines of the application's journal on the server; with `--follow`, the new ones as they come (Ctrl+C to
 stop).
 
+### `peirce secrets push|check`
+
+`push` uploads `.env.production` to the GitHub repository as the secret `ENV_PRODUCTION`, for deploys from CI, and
+its fingerprint as the variable `ENV_PRODUCTION_SHA256`; then it enables the pre-push hook (`git config
+core.hooksPath .githooks`). It needs the GitHub CLI (`gh`), logged in. `check` compares `.env.production` with that
+fingerprint: exit code `1` when they differ, `0` otherwise, with a message when it could not compare (no
+`.env.production`, no fingerprint on GitHub, `gh` failing). See
+[Production](production.md#the-production-environment-in-ci-peirce-secrets).
+
 ### `peirce backup`
 
 Copies the database (`DB_PATH`) into `backups/` beside it, as `<project>-<UTC time>.sqlite`, and removes the oldest

@@ -456,6 +456,19 @@ function server_env_file(array $vars, string $app): string
         . implode("\n", $lines) . "\nDB_PATH='" . server_paths($app)['database'] . "'\n";
 }
 
+/**
+ * The fingerprint of a production environment: the SHA-256 of its variables in a canonical form (sorted, one
+ * NAME=value per line), so comments, order and blank lines do not change it, values do. It is what tells whether
+ * .env.production and the copy kept as a GitHub secret are the same (D43); it does not reveal the values.
+ *
+ * @param array<string, string> $vars
+ */
+function server_env_fingerprint(array $vars): string
+{
+    ksort($vars, SORT_STRING);
+    return hash('sha256', implode('', array_map(static fn (string $name, string $value): string => "$name=$value\n", array_keys($vars), $vars)));
+}
+
 /** The name of the release of $commit deployed at $time: sorting the names sorts the releases by time. */
 function server_release_id(int $time, string $commit): string
 {

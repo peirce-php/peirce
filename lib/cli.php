@@ -45,6 +45,7 @@ function cli_main(array $argv, string $root, ?string $cwd = null): int
         'rollback' => cli_rollback($args, $root),
         'logs' => cli_logs($args, $root),
         'backup' => cli_backup(),
+        'secrets' => cli_secrets($args, $root),
         'help', '--help', '-h' => cli_help(),
         default => cli_unknown($command),
     };
@@ -111,6 +112,8 @@ function cli_help(): int
                          put the previous release back live (code only, not the database)
           logs [host] [--follow]
                          the application's logs on the server
+          secrets push   upload .env.production to GitHub for CI, with its fingerprint; enable the pre-push hook
+          secrets check  compare .env.production with the fingerprint on GitHub
           backup         copy the database into backups/ beside it, keeping the last 14
           migrate        apply the pending database migrations (database: DB_PATH)
           seed           run the seeds not run yet (*.dev.php ones only with APP_ENV=development)
@@ -323,6 +326,14 @@ function cli_deploy(array $args, string $root): int
         fwrite(STDERR, ($status['code'] !== 0 ? 'Not a git repository with a commit.' : 'Uncommitted changes: commit them, or stash them, first.') . PHP_EOL);
         return 1;
     }
+    $secrets = cli_secrets_compare($root);
+    if ($secrets['state'] === 'different') {
+        fwrite(STDERR, $secrets['message'] . PHP_EOL);
+        return 1;
+    }
+    if ($secrets['state'] !== 'same') {
+        fwrite(STDOUT, $secrets['message'] . PHP_EOL);
+    }
     $tailwind = cli_dev_find('tailwindcss', (string) getenv('PATH'));
     if ($tailwind === null) {
         fwrite(STDERR, 'The Tailwind CLI (tailwindcss) is needed to build the CSS: see README.md.' . PHP_EOL);
@@ -369,6 +380,84 @@ function cli_deploy_archive(string $root, string $tailwind, string $stage, strin
             throw new RuntimeException('Could not build the release: ' . implode(' ', $step));
         }
     }
+}
+
+/** The GitHub secret that holds .env.production for CI, and the repository variable with its fingerprint (D43). */
+const CLI_SECRET = 'ENV_PRODUCTION';
+const CLI_SECRET_FINGERPRINT = 'ENV_PRODUCTION_SHA256';
+
+/**
+ * `peirce secrets push|check` (D43).
+ *
+ * @param list<string> $args
+ */
+function cli_secrets(array $args, string $root): int
+{
+    if ($args === ['check']) {
+        $secrets = cli_secrets_compare($root);
+        fwrite($secrets['state'] === 'different' ? STDERR : STDOUT, $secrets['message'] . PHP_EOL);
+        return $secrets['state'] === 'different' ? 1 : 0;
+    }
+    if ($args !== ['push']) {
+        fwrite(STDERR, 'Usage: peirce secrets push|check' . PHP_EOL);
+        return 2;
+    }
+    $production = cli_production([], $root);
+    if (is_string($production)) {
+        fwrite(STDERR, $production . PHP_EOL);
+        return 2;
+    }
+    $fingerprint = server_env_fingerprint($production['env']);
+    $steps = [
+        [['gh', 'secret', 'set', CLI_SECRET], $root . '/.env.production'],
+        [['gh', 'variable', 'set', CLI_SECRET_FINGERPRINT, '--body', $fingerprint], null],
+        [['git', 'config', 'core.hooksPath', '.githooks'], null],
+    ];
+    foreach ($steps as [$command, $input]) {
+        if (cli_run($command, $input, $root) !== 0) {
+            fwrite(STDERR, 'Failed: ' . implode(' ', $command) . PHP_EOL);
+            return 1;
+        }
+    }
+    fwrite(STDOUT, 'GitHub has .env.production as the secret ' . CLI_SECRET . ', and its fingerprint as the variable '
+        . CLI_SECRET_FINGERPRINT . '. The pre-push hook (.githooks/pre-push) now stops a push while they differ.' . PHP_EOL);
+    return 0;
+}
+
+/**
+ * Compares .env.production with the fingerprint of the copy CI has: the ENV_PRODUCTION_SHA256 environment variable
+ * when set (CI passes the repository variable), else the repository variable read with gh. The states:
+ * `same`, `different` (stop), and `unchecked` (no .env.production here, no fingerprint on GitHub, or gh could not
+ * tell: with the reason in the message, which never contains a value).
+ *
+ * @return array{state: 'same'|'different'|'unchecked', message: string}
+ */
+function cli_secrets_compare(string $root): array
+{
+    $file = $root . '/.env.production';
+    if (!is_file($file)) {
+        return ['state' => 'unchecked', 'message' => 'No .env.production here: nothing to compare with GitHub.'];
+    }
+    $local = server_env_fingerprint(config_env_parse((string) file_get_contents($file)));
+    $expected = (string) getenv(CLI_SECRET_FINGERPRINT);
+    if ($expected === '') {
+        $process = proc_open(['gh', 'variable', 'get', CLI_SECRET_FINGERPRINT], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root);
+        $stdout = stream_get_contents($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $code = proc_close($process);
+        if ($code !== 0) {
+            return ['state' => 'unchecked', 'message' => str_contains($stderr, 'was not found')
+                ? 'No ' . CLI_SECRET_FINGERPRINT . ' on GitHub: CI has no production environment (peirce secrets push gives it one).'
+                : 'Could not read ' . CLI_SECRET_FINGERPRINT . ' with gh, so .env.production was not compared with GitHub: ' . trim($stderr)];
+        }
+        $expected = trim($stdout);
+    }
+    return hash_equals($expected, $local)
+        ? ['state' => 'same', 'message' => '.env.production is the same as the production environment on GitHub.']
+        : ['state' => 'different', 'message' => '.env.production differs from the production environment on GitHub, which CI would deploy: '
+            . 'run peirce secrets push, or bring .env.production back to what was pushed.'];
 }
 
 /**
@@ -584,7 +673,7 @@ function cli_dev_run(array $processes, array $env, string $cwd): int
 /** Framework files and directories (D35): the project never edits them, a future `peirce update` replaces them. */
 const CLI_FRAMEWORK_PATHS = [
     'VERSION', 'peirce', 'bootstrap.php', 'lib', 'migrations', 'public/index.php', 'public/js/htmx.min.js',
-    'views/_head.php', 'views/styleguide.php', 'views/hello.php', 'views/sitemap.php', 'dev/hot-reload',
+    'views/_head.php', 'views/styleguide.php', 'views/hello.php', 'views/sitemap.php', 'dev/hot-reload', '.githooks',
 ];
 
 /** Application files copied as they are; the views not in CLI_FRAMEWORK_PATHS and the chosen modules are copied too. */
@@ -911,5 +1000,6 @@ function cli_new_write(string $target, array $files): void
         file_put_contents($target . '/' . $path, $file['content']);
     }
     chmod($target . '/peirce', 0755);
+    chmod($target . '/.githooks/pre-push', 0755);
 }
 
