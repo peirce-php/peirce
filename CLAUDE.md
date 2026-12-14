@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-A minimal, opinionated PHP framework. Read [PRD.md](PRD.md) for the goals and
+The Pragmaticist Web Framework: a minimal, opinionated PHP framework. Read [PRD.md](PRD.md) for the goals and
 [DECISIONS.md](DECISIONS.md) for why things are the way they are. Work status is in [TODO.md](TODO.md).
 
 ## Non-negotiable rules

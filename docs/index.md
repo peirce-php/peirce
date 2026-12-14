@@ -1,6 +1,6 @@
 ![Peirce PHP](assets/logo.png)
 
-A minimal, opinionated PHP framework: no Composer, no classes, just functions and modern PHP 8.6.
+**The Pragmaticist Web Framework.** No Composer, no classes, just functions and modern PHP 8.6.
 Stack: FrankenPHP, SQLite, Tailwind 4, htmx 4.
 
 Development requirements (FrankenPHP, Tailwind CLI, Mailpit) are in the [README](https://github.com/peirce-php/peirce#readme).

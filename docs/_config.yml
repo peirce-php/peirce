@@ -1,7 +1,7 @@
 # GitHub Pages builds this directory with its built-in Jekyll (D15): nothing to install.
 # For a local preview: bundle install, then bundle exec jekyll serve (see the Gemfile).
 title: Peirce PHP
-description: A minimal, opinionated PHP framework, without Composer and without OOP.
+description: The Pragmaticist Web Framework
 lang: en
 # The default theme of GitHub Pages, named so that assets/css/style.scss can import it and add Peirce's colours.
 theme: jekyll-theme-primer
