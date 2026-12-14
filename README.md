@@ -13,7 +13,9 @@ ln -s ~/.peirce/peirce ~/.local/bin/peirce
 peirce new myblog --with blog     # see docs/cli.md
 ```
 
-Updating the framework is `git pull` in `~/.peirce`. Inside a project, `peirce <command>` runs the project's own `./peirce`.
+`peirce new` makes the project from the latest release on GitHub (`--version` picks another, `--local` copies the
+clone itself). Updating the global command is `git pull` in `~/.peirce`. Inside a project, `peirce <command>` runs the
+project's own `./peirce`.
 
 ## Development requirements
 

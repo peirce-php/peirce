@@ -26,15 +26,45 @@ $tempDir = static function (): string {
     return $dir;
 };
 
-/** `peirce new` of this framework, run from $cwd. */
-$new = static fn(string $cwd, string ...$args): array => $run([PHP_BINARY, 'php-cli', config_root() . '/peirce', 'new', ...$args], $cwd);
+/** `peirce new --local` of this framework, run from $cwd. */
+$new = static fn(string $cwd, string ...$args): array => $run([PHP_BINARY, 'php-cli', config_root() . '/peirce', 'new', ...$args, '--local'], $cwd);
+
+/**
+ * A fake GitHub in $dir for `peirce new` without --local: this working tree as the release archive of $version
+ * (with VERSION set to $versionFile), and $latest as the latest release (null: none). Returns the environment that
+ * points `peirce new` to it.
+ *
+ * @return array<string, string>
+ */
+$fakeGithub = static function (string $dir, string $version, ?string $latest, ?string $versionFile = null) use ($run): array {
+    $top = "$dir/build/peirce-$version";
+    mkdir($top, 0700, true);
+    $files = $run(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], config_root());
+    $list = "$dir/files";
+    file_put_contents($list, implode("\0", array_filter(explode("\0", $files['stdout']), static fn(string $f): bool => is_file(config_root() . "/$f"))));
+    test_assert_same(0, $run(['tar', '-cf', "$dir/tree.tar", '--null', '-T', $list], config_root())['code']);
+    test_assert_same(0, $run(['tar', '-xf', "$dir/tree.tar", '-C', $top], $dir)['code']);
+    file_put_contents("$top/VERSION", ($versionFile ?? $version) . "\n");
+    mkdir("$dir/github/peirce-php/peirce/archive/refs/tags", 0700, true);
+    test_assert_same(0, $run(['tar', '-czf', "$dir/github/peirce-php/peirce/archive/refs/tags/v$version.tar.gz", '-C', "$dir/build", "peirce-$version"], $dir)['code']);
+    mkdir("$dir/api/repos/peirce-php/peirce/releases", 0700, true);
+    if ($latest !== null) {
+        file_put_contents("$dir/api/repos/peirce-php/peirce/releases/latest", json_encode(['tag_name' => "v$latest"]));
+    }
+    return ['PEIRCE_GITHUB' => "file://$dir/github", 'PEIRCE_GITHUB_API' => "file://$dir/api"];
+};
 
 return [
-    'cli_new_args reads the name and the modules' => static function (): void {
-        test_assert_same(['name' => 'myblog', 'with' => []], cli_new_args(['myblog']));
-        test_assert_same(['name' => 'myblog', 'with' => ['blog', 'shop']], cli_new_args(['myblog', '--with', 'blog,shop']));
-        test_assert_same(['name' => 'my-blog2', 'with' => ['blog', 'auth']], cli_new_args(['--with=blog', 'my-blog2', '--with', 'auth,blog']));
-        foreach ([[], ['a', 'b'], ['MyBlog'], ['1blog'], ['my_blog'], ['x', '--with'], ['x', '--with=a,,b'], ['x', '--auth']] as $args) {
+    'cli_new_args reads the name, the modules, the version and --local' => static function (): void {
+        $plain = ['version' => null, 'local' => false];
+        test_assert_same(['name' => 'myblog', 'with' => [], ...$plain], cli_new_args(['myblog']));
+        test_assert_same(['name' => 'myblog', 'with' => ['blog', 'shop'], ...$plain], cli_new_args(['myblog', '--with', 'blog,shop']));
+        test_assert_same(['name' => 'my-blog2', 'with' => ['blog', 'auth'], ...$plain], cli_new_args(['--with=blog', 'my-blog2', '--with', 'auth,blog']));
+        test_assert_same(['name' => 'x', 'with' => [], 'version' => '0.1.0', 'local' => false], cli_new_args(['x', '--version', '0.1.0']));
+        test_assert_same(['name' => 'x', 'with' => [], 'version' => '1.2.3', 'local' => false], cli_new_args(['--version=1.2.3', 'x']));
+        test_assert_same(['name' => 'x', 'with' => [], 'version' => null, 'local' => true], cli_new_args(['x', '--local']));
+        foreach ([[], ['a', 'b'], ['MyBlog'], ['1blog'], ['my_blog'], ['x', '--with'], ['x', '--with=a,,b'], ['x', '--auth'],
+            ['x', '--version'], ['x', '--version', 'v0.1.0'], ['x', '--version', '0.1'], ['x', '--version', '0.1.0', '--local']] as $args) {
             test_assert_true(is_string(cli_new_args($args)), json_encode($args));
         }
     },
@@ -145,5 +175,41 @@ return [
             test_assert_same(0, $tests['code'], "p-$name: " . $tests['stdout'] . $tests['stderr']);
             test_assert_contains(' 0 failed, 0 errors', $tests['stdout'], "p-$name");
         }
+    },
+
+    'without --local, peirce new makes the project with the latest release from GitHub' => static function () use ($run, $tempDir, $fakeGithub): void {
+        $dir = $tempDir();
+        $env = $fakeGithub($dir, '9.8.7', '9.8.7');
+        mkdir("$dir/work");
+        $result = $run([PHP_BINARY, 'php-cli', config_root() . '/peirce', 'new', 'shop'], "$dir/work", $env);
+        test_assert_same(0, $result['code'], $result['stderr']);
+        test_assert_contains('Downloading Peirce 9.8.7 from GitHub', $result['stdout']);
+        test_assert_contains('Created shop (Peirce 9.8.7)', $result['stdout']);
+        test_assert_same('9.8.7', json_decode((string) file_get_contents("$dir/work/shop/peirce.lock"), true)['version'] ?? null);
+        test_assert_same([], glob(sys_get_temp_dir() . '/peirce-release-*') ?: [], 'the download is removed');
+    },
+
+    'peirce new refuses a missing release, a release without its VERSION, and no release at all' => static function () use ($run, $tempDir, $fakeGithub): void {
+        $dir = $tempDir();
+        $env = $fakeGithub($dir, '9.8.7', null, '9.8.7-dev');
+        mkdir("$dir/work");
+        $new = static fn(string ...$args): array => $run([PHP_BINARY, 'php-cli', config_root() . '/peirce', 'new', 'shop', ...$args], "$dir/work", $env);
+        $none = $new();
+        test_assert_same(1, $none['code']);
+        test_assert_contains('No release of Peirce found on GitHub', $none['stderr']);
+        test_assert_contains('--local', $none['stderr']);
+        test_assert_contains('There is no Peirce 1.0.0 on GitHub', $new('--version', '1.0.0')['stderr']);
+        $wrong = $new('--version', '9.8.7');
+        test_assert_same(1, $wrong['code']);
+        test_assert_contains('is not Peirce 9.8.7 (VERSION: 9.8.7-dev)', $wrong['stderr']);
+        test_assert_true(!file_exists("$dir/work/shop"), 'nothing written');
+    },
+
+    'cli_fetch reads https and file URLs only' => static function () use ($tempDir): void {
+        $dir = $tempDir();
+        file_put_contents("$dir/a", 'body');
+        test_assert_same('body', cli_fetch("file://$dir/a"));
+        test_assert_same(null, cli_fetch("file://$dir/missing"));
+        test_assert_throws(InvalidArgumentException::class, static fn() => cli_fetch('http://example.com/'));
     },
 ];

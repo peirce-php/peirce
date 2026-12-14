@@ -150,6 +150,7 @@ ADMIN_EMAIL=me@example.com
 | `BLOG_COMMENTS` | `off` | blog module: `off`, `users` (registered users only) or `everyone` (see [Modules](modules.md#blog)) |
 | `AUTH_PWNED_URL` | `https://api.pwnedpasswords.com/range/{prefix}` | auth module: where breached passwords are looked up (see [Modules](modules.md#auth)) |
 | `APP_DOMAIN` | (required by the production `Caddyfile`) | the site's domain, e.g. `example.com`: Caddy gets its certificate and redirects `www.example.com` to it |
-| `PEIRCE_GITHUB_API` | `https://api.github.com` | where `peirce harden` reads the FrankenPHP release; the tests point it to files |
+| `PEIRCE_GITHUB_API` | `https://api.github.com` | where `peirce harden` reads the FrankenPHP release and `peirce new` the latest Peirce release; the tests point it to files |
+| `PEIRCE_GITHUB` | `https://github.com` | where `peirce new` downloads the archive of a release; the tests point it to files |
 | `PEIRCE_ADDRESS` | `https://localhost:8443` | address in `Caddyfile.dev`; only `peirce test` changes it |
 | `PEIRCE_ADMIN` | `localhost:2019` | Caddy's admin API; `peirce test` turns it `off` |

@@ -72,7 +72,7 @@ An item is checked off only with its tests (D16) and documentation (D15) in the 
 - [ ] `peirce update` — replaces the framework files of a project, shows the differences of the others (after v0.1.0?)
 - [x] `peirce new <name> [--with module,…]` (D38) — module manifests, `VERSION` and `peirce.lock`, CSS built,
       generated projects tested; the global `peirce` passes commands to the project
-- [ ] `peirce new` from Peirce's GitHub (a release of `VERSION`) instead of the local clone (D38)
+- [x] `peirce new` from Peirce's GitHub (a release of `VERSION`), `--version`, `--local` for the clone (D38, D46)
 - [x] `peirce dev` — migrations, FrankenPHP with the development Caddyfile + Tailwind in watch mode + Mailpit (if installed) (D27)
 - [x] Migrations (D20): `lib/migrate.php`, `peirce migrate`, core `migrations/`
 - [x] Local `.env` read by the CLI, written by `new` and `dev` (D39)

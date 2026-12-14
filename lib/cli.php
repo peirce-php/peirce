@@ -753,18 +753,32 @@ function cli_delegate(string $project, array $args): never
     throw new RuntimeException("Could not run $project/peirce");
 }
 
+/** Peirce's repository on GitHub: where `peirce new` downloads its releases from (D46). */
+const CLI_REPOSITORY = 'peirce-php/peirce';
+
 /**
- * `peirce new <name> [--with module,…]`.
+ * `peirce new <name> [--with module,…] [--version X.Y.Z | --local]` (D38, D46). By default the files come from a
+ * release on GitHub, the latest or the one of --version: its archive is downloaded and its own `peirce new --local`
+ * writes the project, so a project is always made by the code of its version. --local copies from this directory
+ * instead: for the framework's own development and tests.
  *
  * @param list<string> $args
  */
 function cli_new(array $args, string $root, string $cwd): int
 {
-    $usage = 'Usage: peirce new <name> [--with module,…]' . PHP_EOL;
+    $usage = 'Usage: peirce new <name> [--with module,…] [--version X.Y.Z | --local]' . PHP_EOL;
     $parsed = cli_new_args($args);
     if (is_string($parsed)) {
         fwrite(STDERR, $parsed . PHP_EOL . $usage);
         return 2;
+    }
+    if (!$parsed['local']) {
+        $refusal = cli_new_refusal($root, $cwd, $parsed['name']);
+        if ($refusal !== null) {
+            fwrite(STDERR, $refusal . PHP_EOL);
+            return 1;
+        }
+        return cli_new_release($parsed, $cwd, config_get('PEIRCE_GITHUB_API', 'https://api.github.com'), config_get('PEIRCE_GITHUB', 'https://github.com'));
     }
     $available = cli_new_available_modules($root);
     $unknown = array_diff($parsed['with'], $available);
@@ -803,18 +817,103 @@ function cli_new(array $args, string $root, string $cwd): int
 }
 
 /**
- * The arguments of `peirce new`: the project's name and the modules of --with (--with=a,b or --with a,b),
- * or an error message.
+ * `peirce new` from a release: the version asked for, or the latest one on GitHub ($api, $github: PEIRCE_GITHUB_API and
+ * PEIRCE_GITHUB change them, for the tests); its archive (the tag v<version>), extracted in a temporary directory,
+ * must carry that VERSION; then its own peirce writes the project with --local. The temporary directory is removed.
+ *
+ * @param array{name: string, with: list<string>, version: ?string, local: bool} $parsed
+ */
+function cli_new_release(array $parsed, string $cwd, string $api, string $github): int
+{
+    $version = $parsed['version'];
+    if ($version === null) {
+        $latest = cli_fetch("$api/repos/" . CLI_REPOSITORY . '/releases/latest');
+        $tag = $latest === null ? '' : (string) (json_decode($latest, true, flags: JSON_THROW_ON_ERROR)['tag_name'] ?? '');
+        if (preg_match('/^v(\d+\.\d+\.\d+)$/D', $tag, $match) !== 1) {
+            fwrite(STDERR, 'No release of Peirce found on GitHub. To copy from this clone instead: peirce new ' . $parsed['name'] . ' --local' . PHP_EOL);
+            return 1;
+        }
+        $version = $match[1];
+    }
+    fwrite(STDOUT, "Downloading Peirce $version from GitHub…\n");
+    $archive = cli_fetch("$github/" . CLI_REPOSITORY . "/archive/refs/tags/v$version.tar.gz");
+    if ($archive === null) {
+        fwrite(STDERR, "There is no Peirce $version on GitHub." . PHP_EOL);
+        return 1;
+    }
+    $temp = sys_get_temp_dir() . '/peirce-release-' . bin2hex(random_bytes(6));
+    mkdir($temp, 0700);
+    try {
+        file_put_contents("$temp/release.tar.gz", $archive);
+        if (cli_run(['tar', '-xzf', "$temp/release.tar.gz", '-C', $temp]) !== 0) {
+            fwrite(STDERR, "The archive of Peirce $version could not be extracted." . PHP_EOL);
+            return 1;
+        }
+        $dirs = glob("$temp/*", GLOB_ONLYDIR) ?: [];
+        $found = count($dirs) === 1 && is_file($dirs[0] . '/VERSION') ? trim((string) file_get_contents($dirs[0] . '/VERSION')) : null;
+        if ($found !== $version) {
+            fwrite(STDERR, "The archive of the tag v$version is not Peirce $version (VERSION: " . ($found ?? 'missing') . '): not using it.' . PHP_EOL);
+            return 1;
+        }
+        $with = $parsed['with'] === [] ? [] : ['--with', implode(',', $parsed['with'])];
+        return cli_run([PHP_BINARY, 'php-cli', $dirs[0] . '/peirce', 'new', $parsed['name'], ...$with, '--local'], null, $cwd);
+    } finally {
+        cli_run(['rm', '-rf', '--', $temp]);
+    }
+}
+
+/**
+ * The body at $url: https:// (status 200; 404 is null; redirects followed, as GitHub's archives need) or file://
+ * (null if the file does not exist). Any other answer throws.
+ */
+function cli_fetch(string $url): ?string
+{
+    if (str_starts_with($url, 'file://')) {
+        $path = substr($url, 7);
+        return is_file($path) ? (string) file_get_contents($path) : null;
+    }
+    if (!str_starts_with($url, 'https://')) {
+        throw new InvalidArgumentException("Only https:// and file:// URLs: $url");
+    }
+    $body = file_get_contents($url, context: stream_context_create([
+        'http' => ['header' => "User-Agent: peirce\r\nAccept: application/vnd.github+json\r\n", 'timeout' => 60, 'ignore_errors' => true],
+        'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
+    ]));
+    $statuses = array_filter(http_get_last_response_headers() ?? [], static fn(string $h): bool => str_starts_with($h, 'HTTP/'));
+    $status = (int) (explode(' ', (string) array_last($statuses), 3)[1] ?? 0); // the last response, after redirects
+    return match (true) {
+        $status === 200 && is_string($body) => $body,
+        $status === 404 => null,
+        default => throw new RuntimeException("$url answered with status $status"),
+    };
+}
+
+/**
+ * The arguments of `peirce new`: the project's name, the modules of --with (--with=a,b or --with a,b), the release of
+ * --version (X.Y.Z) and --local, or an error message.
  *
  * @param list<string> $args
- * @return array{name: string, with: list<string>}|string
+ * @return array{name: string, with: list<string>, version: ?string, local: bool}|string
  */
 function cli_new_args(array $args): array|string
 {
     $names = [];
     $with = [];
+    $version = null;
+    $local = false;
     for ($i = 0; $i < count($args); $i++) {
         $arg = $args[$i];
+        if ($arg === '--local') {
+            $local = true;
+            continue;
+        }
+        if ($arg === '--version' || str_starts_with($arg, '--version=')) {
+            $version = $arg === '--version' ? ($args[++$i] ?? '') : substr($arg, 10);
+            if (preg_match('/^\d+\.\d+\.\d+$/D', $version) !== 1) {
+                return "--version needs a release number like 0.1.0: $version";
+            }
+            continue;
+        }
         if ($arg === '--with') {
             $value = $args[++$i] ?? '';
         } elseif (str_starts_with($arg, '--with=')) {
@@ -837,7 +936,10 @@ function cli_new_args(array $args): array|string
     if (preg_match('/^[a-z][a-z0-9-]*$/', $names[0]) !== 1) {
         return 'The project name must be lowercase letters, digits and dashes, starting with a letter: ' . $names[0];
     }
-    return ['name' => $names[0], 'with' => array_values(array_unique($with))];
+    if ($local && $version !== null) {
+        return '--local copies this directory: it takes no --version';
+    }
+    return ['name' => $names[0], 'with' => array_values(array_unique($with)), 'version' => $version, 'local' => $local];
 }
 
 /**

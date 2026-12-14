@@ -16,16 +16,22 @@ Exit codes: `0` success, `1` the operation failed (for example a failing test), 
 
 ## Commands
 
-### `peirce new <name> [--with module,…]`
+### `peirce new <name> [--with module,…] [--version X.Y.Z | --local]`
 
 Creates a project in `./<name>`: the framework files, listed with their SHA-256 in `peirce.lock`, and the application
 files, which the project owns (see [Structure](structure.md#framework-files-and-application-files)). `--with` adds
 modules and everything they require (each module's `module.php`, see [Modules](modules.md)); `PEIRCE_MODULES` in
 `app.php` is written in dependency order. If Tailwind is in the `PATH`, the CSS is built too.
 
+The files come from a release of Peirce on GitHub (D46): the latest one, or the one given with `--version`. Its
+archive (the tag `v<version>`, over HTTPS) is downloaded into a temporary directory, must contain that `VERSION`, and
+its own `peirce new` writes the project: a project is always made by the code of the version it records. `--local`
+copies from the directory of the `peirce` that runs instead, whatever its state: for working on the framework itself.
+
 ```sh
 $ peirce new myblog --with blog
-Created myblog (Peirce 0.1.0-dev), modules: auth, dashboard, blog
+Downloading Peirce 0.1.0 from GitHub…
+Created myblog (Peirce 0.1.0), modules: auth, dashboard, blog
 
   cd myblog
   ./peirce dev        # https://localhost:8443, emails on http://localhost:8025
@@ -35,6 +41,12 @@ Created myblog (Peirce 0.1.0-dev), modules: auth, dashboard, blog
 The name is lowercase letters, digits and dashes: it becomes `PEIRCE_APP`, so the database is `myblog.sqlite`.
 `new` refuses to run from a project's `./peirce`, inside a project, inside the framework's directory, or when
 `./<name>` exists. It does not run `git init`: the commands are printed.
+
+Releasing a version, for the framework's maintainers: work happens on `develop`, whose `VERSION` ends in `-dev`;
+`main` holds only releases, so a clone of `main` is always the latest one. To release: on `develop` set `VERSION` to
+the number (`0.2.0`, without `-dev`) and commit; merge `develop` into `main`; tag that commit `v0.2.0`, push `main` and
+the tag, and publish the GitHub release of the tag (`gh release create v0.2.0`); back on `develop`, set `VERSION` to
+the next number with `-dev`. A tag whose `VERSION` differs is refused by `peirce new`.
 
 ### The global `peirce` inside a project
 

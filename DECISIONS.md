@@ -524,7 +524,7 @@ The four Lighthouse items left from D13.
 - **Where the files come from**: for now `peirce new` copies from the framework's clone, which is a working project
   itself: its application files (`views/home.php`, `about.php`, the layout…) are the starting point of every new
   project, so they are tested here and there is a single copy. Later the files will come from Peirce's GitHub
-  (a release of the given `VERSION`). So `about.php` is a static page: a starting point cannot read a table that
+  (a release of the given `VERSION`): done in D46, the clone stays the source with `--local`. So `about.php` is a static page: a starting point cannot read a table that
   a new project does not have.
 - **`--with module,…`, not one flag per module** (supersedes D18): with ten modules, fixed flags along a chain would not
   scale. Each module has a manifest, `modules/<name>/module.php`, returning `['requires' => [...], 'test_env' => [...]]`.
@@ -764,3 +764,17 @@ data, logs). The ASVS text is not copied (it is CC BY-SA): each row says in our 
   (ASVS 7.5.2). Session keys in the form are the SHA-256 stored in the database, never the tokens.
 - **Not yet: a mandatory second factor**, which ASVS 6.3.3 wants at level 2: it needs an enrolment step at the first
   login.
+
+## D46 — `peirce new` from a GitHub release
+
+- **A project comes from a release, not from whatever the clone holds**: the global `peirce` is a clone that may sit
+  on any commit; a release is a version that was tested and tagged. `peirce new` takes the latest release, or
+  `--version`, and records its number in `peirce.lock`, so `peirce update` will know where a project starts from.
+- **The release's own code writes the project**: the archive of the tag is extracted in a temporary directory and its
+  `peirce new --local` runs there. The installed CLI does not need to know the file layout of every version.
+- **`--local` keeps the old behaviour**: copying the clone, for the framework's development and its tests, which make
+  real projects from the working tree.
+- **The archive is GitHub's archive of the tag `v<version>`**, fetched over HTTPS; it must contain that `VERSION`, so a
+  tag pushed without updating `VERSION` is refused. No asset to build and upload, no checksum file next to the
+  archive: a checksum from the same place adds nothing.
+- **Tags are `v` plus the number** (`v0.1.0`), with the number alone in `VERSION`.
