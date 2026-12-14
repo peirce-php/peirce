@@ -513,6 +513,29 @@ for you).
 | `sitemap_entries(array $pages, array $modules, ?PDO $pdo = null): array` | the core pages, then the entries of the modules' sitemap functions; a path that is not local throws |
 | `sitemap_xml(array $entries, string $baseUrl): string` | the sitemap XML: `<loc>` absolute, `<lastmod>` in UTC when known |
 
+
+## qr
+
+QR codes drawn on the server as SVG (`lib/qr.php`): no JavaScript, no image library, no external service. Byte mode,
+error correction level M, versions 1 to 10, so up to 213 bytes: links and `otpauth://` URIs. The profile uses it for
+authenticator apps (D45).
+
+### `qr_svg(string $data, string $label): string`
+
+An inline `<svg>` of the code, with a quiet zone of 4 modules and `role="img"` with `$label` as its accessible name.
+It has no width or height: size it with CSS. Throws `LengthException` beyond 213 bytes.
+
+```php
+<figure class="max-w-56"><?= qr_svg('https://example.com/', 'QR code of our address') ?></figure>
+```
+
+### `qr_matrix(string $data, ?int $mask = null): array`
+
+The modules, row by row (`true` is dark), without the quiet zone: the smallest version that fits, and the mask with
+the lowest penalty unless `$mask` (0-7) is given. The lower-level steps are functions too (`qr_version()`,
+`qr_codewords()`, `qr_reed_solomon()`, `qr_function_patterns()`, `qr_place()`, `qr_apply_mask()`, `qr_format()`,
+`qr_penalty()`); the tests compare the result with an independent encoder.
+
 ## db
 
 SQLite access: one connection per process, prepared queries only.

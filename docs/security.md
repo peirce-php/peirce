@@ -29,8 +29,8 @@ meet; this page cannot know its data and its rules.
 | [V3 Web frontend security](#v3-web-frontend-security) | 17 |  |  |  | 2 |
 | [V4 API and web service](#v4-api-and-web-service) | 4 |  |  |  | 6 |
 | [V5 File handling](#v5-file-handling) | 1 |  |  |  | 8 |
-| [V6 Authentication](#v6-authentication) | 21 |  | 1 |  | 13 |
-| [V7 Session management](#v7-session-management) | 13 | 2 | 1 |  | 2 |
+| [V6 Authentication](#v6-authentication) | 28 | 1 |  | 1 | 5 |
+| [V7 Session management](#v7-session-management) | 14 | 2 |  |  | 2 |
 | [V8 Authorization](#v8-authorization) | 3 |  |  | 3 | 1 |
 | [V9 Self-contained tokens](#v9-self-contained-tokens) |  |  |  |  | 7 |
 | [V10 OAuth and OIDC](#v10-oauth-and-oidc) |  |  |  |  | 29 |
@@ -41,17 +41,14 @@ meet; this page cannot know its data and its rules.
 | [V15 Secure coding and architecture](#v15-secure-coding-and-architecture) | 11 |  |  | 1 | 1 |
 | [V16 Security logging and error handling](#v16-security-logging-and-error-handling) | 15 |  | 1 |  |  |
 | [V17 WebRTC](#v17-webrtc) |  |  |  |  | 7 |
-| **Total** | **143** | **7** | **3** | **9** | **91** |
+| **Total** | **151** | **8** | **1** | **10** | **83** |
 
 ## Open gaps
 
-- **Multi-factor authentication (6.3.3).** Level 2 requires it. The candidate is TOTP: a server-side check, no
-  JavaScript, works with any authenticator app. WebAuthn needs JavaScript in the page, which the framework does not
-  allow (D9).
-- **Users seeing and ending their own sessions (7.5.2).** The sessions table has what is needed; a page in the
-  dashboard is missing.
-- **Logs on a separate system (16.4.3).** Logs stay in the server's journal. Shipping them elsewhere depends on the
-  service chosen (journald can forward to a remote collector); the framework does not set one up yet.
+- **A mandatory second factor (6.3.3).** Users can turn on an authenticator app (TOTP) when the application offers it
+  (D45), but nothing can require it yet: level 2 wants every login to be multi-factor. WebAuthn is not an option,
+  it needs JavaScript in the page (D9). The email code does not count: ASVS does not accept email as a factor.
+- **Logs on a separate system (16.4.3).** Logs stay in the server's journal; the framework does not ship them yet.
 - **Partial:** no firewall allowlist for outbound connections (13.2.4, 13.2.5); secrets without a vault (13.3.1);
   email-link tokens in the query string (14.2.1); no page for administrators to end sessions (7.4.5).
 
@@ -59,10 +56,17 @@ meet; this page cannot know its data and its rules.
 
 How users authenticate (6.1.3, 6.3.4). There are two ways in, and no other:
 
-1. **Email and password** on `/auth/login`.
+1. **Email and password** on `/auth/login`, then, for a user who turned one on, **the second factor** on
+   `/auth/verify`: the code of an authenticator app (TOTP, RFC 6238) or one of its single-use recovery codes, or a
+   6-digit code sent by email. The application chooses which of the two it offers (`AUTH_SECOND_FACTORS`, none by
+   default); the user chooses in their profile. Until the code is right the session is not logged in.
 2. **An email link** (`/auth/password?token=…`): registration, password reset and invitations. The link sets a
-   password and logs in. Tokens are 256 bits from `random_bytes()`, stored as SHA-256, single use, valid one hour
-   (`AUTH_TOKEN_LIFETIME`).
+   password and logs in, after the authenticator's code for a user who has one; for a user with the email code the
+   link already proves the mailbox. Tokens are 256 bits from `random_bytes()`, stored as SHA-256, single use, valid
+   one hour (`AUTH_TOKEN_LIFETIME`).
+
+Changing the password, the second factor or the sessions needs a login of the last 15 minutes
+(`AUTH_REAUTH_WINDOW`); otherwise `/auth/confirm` asks for the password and the second factor again.
 
 Defences against credential attacks (6.1.1, 6.3.1):
 
@@ -75,6 +79,8 @@ Defences against credential attacks (6.1.1, 6.3.1):
 | Links by email, per address | 3 in an hour (`email`) |
 | Unknown accounts | The same answer and the same duration (a dummy Argon2id check) as a wrong password |
 | Registration and reset for existing or unknown emails | The same answer; the address gets a "set a new password" or a "finish creating your account" link, a disabled account nothing |
+| Second-factor codes | 5 wrong ones end the attempt (`AUTH_CHALLENGE_ATTEMPTS`); 10 per user in 15 minutes (`AUTH_CHALLENGE_LIMITS`) |
+| New email codes | Counted with the links by email |
 | Blog comments | 5 in 10 minutes per IP and per user (`BLOG_COMMENT_LIMITS`) |
 
 A rate-limited request gets a 429 with `Retry-After` and a `ratelimit.denied` event in the log.
@@ -102,6 +108,8 @@ Sessions are the framework's own (D21): a 256-bit token in the `__Host-sid` cook
 - **Concurrent sessions (7.1.2).** A user can be logged in on any number of devices at once. A password change or
   reset ends all of them but the current one; disabling the account (`auth_disable()`) ends all of them;
   `auth_end_sessions()` ends those of one user, or of every user.
+- **The user's own sessions** are listed in the profile, with device, IP address and time of login, and any of them
+  can be logged out there (7.5.2).
 - **New token** at login, at password set and at password change; logout deletes the session and sends
   `Clear-Site-Data: "cache", "storage"`.
 - **No caching**: every response with a session sends `Cache-Control: no-store`.
@@ -115,7 +123,7 @@ What the application talks to (13.1.1):
 | In | Browsers | HTTPS (HTTP only redirects) | Always | `APP_DOMAIN` |
 | In | Developer, CI | SSH, keys only | Deploys, administration | `peirce harden` |
 | Out | Let's Encrypt | HTTPS (ACME) | Certificates, every few weeks | Caddy |
-| Out | Mail server | SMTP, STARTTLS required | Links by email | `MAIL_URL` |
+| Out | Mail server | SMTP, STARTTLS required | Links and login codes by email | `MAIL_URL` |
 | Out | Pwned Passwords | HTTPS, no redirects, 5 s timeout | A password is set | `AUTH_PWNED_URL` |
 | Out | Debian mirrors | HTTPS/HTTP (signed packages) | Security updates | `unattended-upgrades` |
 | Out | Time servers | NTP | Always | `systemd-timesyncd` |
@@ -163,6 +171,9 @@ Keys, algorithms and certificates (11.1.1, 11.1.2):
 | Session tokens | 256 random bits, SHA-256 at rest | Cookie; `sessions.id` | Idle and absolute expiry, deleted at logout |
 | CSRF tokens | 256 random bits | Inside the session | Lives with the session |
 | Email-link tokens | 256 random bits, SHA-256 at rest | Email; `auth_tokens` | One hour, single use |
+| Authenticator keys (TOTP) | 160 random bits, HMAC-SHA1 (RFC 6238, what every app supports) | `users.totp_secret`, the user's app | Until the user turns the app off or sets it up again |
+| Recovery codes | 120 random bits, SHA-256 at rest | Shown once to the user; `auth_recovery_codes` | Single use; replaced when new ones are made |
+| Email login codes | 6 random digits, SHA-256 at rest | Email; inside the pending session | 10 minutes, single use |
 | Rate-limit keys | SHA-256 | `rate_limits` | Deleted when expired |
 | SSH keys (developer, CI) | The developer's choice (Ed25519 suggested) | The developer's machine, GitHub secrets, `authorized_keys` | Replaced by running `peirce harden` again |
 | Release and secrets fingerprints | SHA-256 | GitHub variables, the server | With every deploy |
@@ -177,6 +188,8 @@ What the framework stores and how it is protected (14.1.1, 14.1.2). A project ad
 |---|---|---|
 | Passwords | Secret | Never stored or logged; Argon2id hash only |
 | Session, CSRF and link tokens | Secret | Stored as SHA-256 (CSRF: inside the session); never logged; links valid one hour |
+| Authenticator keys | Secret | In the database as they are (the server must compute the codes), never logged, shown only while being set up |
+| Recovery codes, email codes | Secret | Stored as SHA-256; never logged; the email code is not in the subject |
 | `.env.production` (`MAIL_URL` credentials…) | Secret | Not in git; GitHub secret; on the server `/etc/<app>/env`, readable by root and the application only |
 | Email addresses | Personal | Not in the logs (failed logins log a 16-character hash); shown only to their owner and to administrators |
 | IP addresses | Personal | In the request log; rate-limit keys are hashed and expire |
@@ -200,17 +213,21 @@ Security events (16.3), written with `log_security()` at `info` level, `warn` fo
 
 | Event | When | Extra fields |
 |---|---|---|
-| `auth.login.succeeded` | Login with the right password | user |
+| `auth.login.succeeded` | Logged in: password, and second factor if any | user, factor |
 | `auth.login.failed` | Wrong password, unknown or disabled account | account (`log_account()`: a hash, not the email) |
 | `auth.logout` | Logout | user |
 | `auth.link.requested` | Registration or reset link asked for | account |
 | `auth.password.set` | A password set from an email link | user |
 | `auth.password.changed` | A password changed from the profile | user |
-| `auth.reauthentication.failed` | Wrong current password on the profile | user |
+| `auth.reauthentication.failed` | Wrong password on the profile or on `/auth/confirm` | user |
+| `auth.challenge.started` | The password was right, the second factor is asked | user, factor |
+| `auth.challenge.failed` | A wrong second-factor code | user, factor, attempts |
+| `auth.second_factor.enabled`, `auth.second_factor.disabled` | A second factor turned on or off | user, factor |
+| `auth.recovery_codes.created`, `auth.recovery_code.used` | New recovery codes, one used | user, left |
 | `auth.invited` | An invitation to a new account | account, role |
 | `auth.role.changed` | A role given to an existing account | user, role |
 | `auth.account.disabled` | `auth_disable()` | user |
-| `auth.sessions.ended` | Sessions ended by a password change, `auth_disable()` or `auth_end_sessions()` | user, sessions |
+| `auth.sessions.ended` | Sessions ended by a password change, `auth_disable()`, `auth_end_sessions()` or the user in the profile | user, sessions, by |
 | `authz.denied` | A permission refused (403) | user |
 | `csrf.denied` | A non-GET request without a valid token, or cross-site | sec_fetch_site |
 | `ratelimit.denied` | A request over a rate limit (429) | retry_after |
@@ -225,6 +242,7 @@ What costs time or memory, and how it is kept in check (15.1.3, 15.2.2):
 | Function | Cost | Defence |
 |---|---|---|
 | Password hashing and checking | 64 MiB and tens of milliseconds | Rate limits before the check |
+| QR code of an authenticator key | Some milliseconds | Only while the user sets the app up |
 | Pwned Passwords lookup | An outbound request | Only after the cheap checks, 5 s timeout, only when a password is set |
 | Sending an email | An SMTP conversation | Rate limits per IP and per address |
 | Backups (`VACUUM INTO`) | A copy of the database | Nightly, from the timer, outside requests |
@@ -273,7 +291,7 @@ What costs time or memory, and how it is kept in check (15.1.3, 15.2.2):
 | 2.2.1 | 1 | Met | Positive validation: `validate_*` checks type, length, format; the auth and blog forms use them. Applications do the same. |
 | 2.2.2 | 1 | Met | Server-side validation: every check runs on the server; HTML attributes are only a convenience. |
 | 2.2.3 | 2 | App | Consistency of related items: the application checks it. |
-| 2.3.1 | 1 | Met | Steps in order: the only multi-step flow (email link, then password) needs the token of the first step. |
+| 2.3.1 | 1 | Met | Steps in order: the email link before the password; the second factor only after the password, in the same session, within 10 minutes. |
 | 2.3.2 | 2 | Met | Business limits enforced: the documented rate limits are applied with `ratelimit_*`. |
 | 2.3.3 | 2 | Met | Transactions: `db_transaction()` for operations that change more than one row (password set, account disabled, seeds, migrations). |
 | 2.3.4 | 2 | App | Locking of limited resources: none in the framework; SQLite transactions are serializable. |
@@ -353,20 +371,20 @@ What costs time or memory, and how it is kept in check (15.1.3, 15.2.2):
 | 6.2.12 | 2 | Met | Breached passwords: Pwned Passwords range API (k-anonymity: 5 characters of the SHA-1 leave the server). |
 | 6.3.1 | 1 | Met | Credential stuffing and brute force: limits per IP, per account and IP, per account; the same answer and duration for unknown accounts. |
 | 6.3.2 | 1 | Met | Default accounts: none; the first administrator is invited by a seed with an email link. |
-| 6.3.3 | 2 | **Gap** | Multi-factor authentication: not available. See [Open gaps](#open-gaps). |
-| 6.3.4 | 2 | Met | No undocumented pathways: login, the email link and nothing else. |
+| 6.3.3 | 2 | *Partial* | Multi-factor authentication: an authenticator app (TOTP) for every user who turns it on, when the application offers it (`AUTH_SECOND_FACTORS`). It cannot be made mandatory yet. The email code does not count as a factor for ASVS (V6.6). |
+| 6.3.4 | 2 | Met | No undocumented pathways: login (with its second step when turned on), the email link, and nothing else. |
 | 6.4.1 | 1 | Met | Initial credentials: no initial password; invite and registration links are 256-bit random tokens, single use, valid one hour. |
 | 6.4.2 | 1 | Met | No password hints or secret questions. |
-| 6.4.3 | 2 | Met | Password reset: email link, single use, one hour, ends the other sessions. There is no second factor yet to bypass. |
-| 6.4.4 | 2 | N/A | Lost second factor: no MFA yet. |
-| 6.5.1 | 2 | N/A | One-time codes and lookup secrets: none yet. |
-| 6.5.2 | 2 | N/A | Lookup secrets: none. |
-| 6.5.3 | 2 | N/A | One-time codes and TOTP seeds: none yet. |
-| 6.5.4 | 2 | N/A | Lookup secrets and out-of-band codes: none. |
-| 6.5.5 | 2 | N/A | Out-of-band codes and TOTP: none yet. |
+| 6.4.3 | 2 | Met | Password reset: email link, single use, one hour, ends the other sessions; an authenticator app is still asked for after it. |
+| 6.4.4 | 2 | App | Lost second factor: recovery codes first; beyond them an administrator checks who is asking, then turns the factor off (`auth_second_factor_set()`). |
+| 6.5.1 | 2 | Met | Single use: an authenticator step is accepted once, a recovery code is deleted when used, an email code ends with its challenge. |
+| 6.5.2 | 2 | Met | Recovery codes have 120 random bits and are stored as SHA-256. |
+| 6.5.3 | 2 | Met | Recovery codes, email codes and authenticator keys come from `random_bytes()` and `random_int()`. |
+| 6.5.4 | 2 | Met | At least 20 bits: email codes are 6 random digits, recovery codes 120 bits. |
+| 6.5.5 | 2 | Met | Lifetimes: an email code 10 minutes, an authenticator code 30 seconds with one step of drift either way. |
 | 6.6.1 | 2 | N/A | SMS or phone codes: not used. |
-| 6.6.2 | 2 | N/A | Out-of-band authentication: not used (the email link sets a password, it is not a second factor). |
-| 6.6.3 | 2 | N/A | Out-of-band codes: not used. |
+| 6.6.2 | 2 | Met | The email code is bound to the pending login: it is kept, hashed, in that session only. |
+| 6.6.3 | 2 | Met | Brute force on codes: 5 wrong codes end the attempt, and 10 per user in 15 minutes (`AUTH_CHALLENGE_LIMITS`). |
 | 6.8.1 | 2 | N/A | Identity providers: none. |
 | 6.8.2 | 2 | N/A | Identity providers: none. |
 | 6.8.3 | 2 | N/A | SAML: not used. |
@@ -382,16 +400,16 @@ What costs time or memory, and how it is kept in check (15.1.3, 15.2.2):
 | 7.2.1 | 1 | Met | Tokens are checked on the server, against the database. |
 | 7.2.2 | 1 | Met | Dynamic reference tokens, never static keys. |
 | 7.2.3 | 1 | Met | Tokens: 256 bits from `random_bytes()`, stored as SHA-256. |
-| 7.2.4 | 1 | Met | New token at login, at password set and at password change (`auth_login()` regenerates); the old one is deleted. |
+| 7.2.4 | 1 | Met | New token at every login, also after the second factor and at `/auth/confirm`, at password set and change (`auth_login()` regenerates); the old one is deleted. |
 | 7.3.1 | 2 | Met | Idle timeout: 2 hours (`SESSION_IDLE_TIMEOUT`). |
 | 7.3.2 | 2 | Met | Absolute lifetime: 12 hours (`SESSION_LIFETIME`). |
 | 7.4.1 | 1 | Met | Logout and expiry delete the session row; the token cannot be used again. |
 | 7.4.2 | 1 | Met | `auth_disable()` disables the account and ends its sessions in one transaction. |
-| 7.4.3 | 2 | Met | After a password change or reset the other sessions end, without asking. |
+| 7.4.3 | 2 | Met | After a password change or reset the other sessions end, without asking; any other session can be ended from the profile. |
 | 7.4.4 | 2 | *Partial* | Logout link: the dashboard layout always shows it (`auth_nav()`); an application layout with logged-in pages must print `auth_nav()` too. |
 | 7.4.5 | 2 | *Partial* | Administrators ending sessions: `auth_end_sessions()` for one user or all; no page for it yet. |
-| 7.5.1 | 2 | Met | Reauthentication: the password change asks for the current password. The email cannot be changed. |
-| 7.5.2 | 2 | **Gap** | Users listing and ending their own sessions: not available. See [Open gaps](#open-gaps). |
+| 7.5.1 | 2 | Met | Reauthentication: changes to the password, second factor and sessions need a login of the last 15 minutes, otherwise `/auth/confirm` (password and second factor); the password change also asks for the current password. |
+| 7.5.2 | 2 | Met | The profile lists the user's sessions (device, IP, time) and logs out the chosen ones, after a recent login. |
 | 7.6.1 | 2 | N/A | Identity providers: none. |
 | 7.6.2 | 2 | Met | Sessions of a logged-in user start only from an explicit login or an email link the user opened. |
 

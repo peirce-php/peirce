@@ -5,6 +5,7 @@ declare(strict_types=1);
 /*
  * Login (D23, D28). Failed attempts count towards AUTH_LOGIN_LIMITS; the check comes before the password
  * verification, so a blocked client does not even get one. The error never says which of the two fields was wrong.
+ * A user with a second factor (D45) goes on to /auth/verify before being logged in.
  */
 
 $g_title = 'Log in';
@@ -35,9 +36,8 @@ if (http_method() === 'POST') {
         $userId = auth_attempt($email, $password, $now);
         if ($userId !== null) {
             ratelimit_clear($limits['account_ip']['key']);
-            auth_login($g_session, $userId);
-            log_security('auth.login.succeeded', ['user' => $userId]);
-            http_redirect($next);
+            // Logged in now, or after the second factor on /auth/verify.
+            http_redirect(auth_login_or_challenge($g_session, $userId, $next, $now, $_SERVER));
         }
         auth_limits_hit($limits, $now);
         log_security('auth.login.failed', ['account' => log_account($email)]);

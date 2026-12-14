@@ -5,7 +5,8 @@ declare(strict_types=1);
 /*
  * Choose a password (D28), from the link sent by email: it creates the account (registration) or replaces
  * the password (reset). The token is used up only when the password is saved; then every other session
- * of the user ends and this one is logged in.
+ * of the user ends and this one is logged in. A user with an authenticator app (D45) still enters its code: a reset
+ * never bypasses it (ASVS 6.4.3). An email code is not asked: the link just proved the same thing.
  */
 
 $g_title = 'Choose a password';
@@ -28,11 +29,14 @@ if (http_method() === 'POST') {
     $password = validate_string($_POST, 'password');
     $errors = auth_password_errors($password, validate_string($_POST, 'password_confirm'), $email);
     if ($errors === []) {
-        $userId = auth_set_password($email, $password, time());
-        auth_login($g_session, $userId);
+        $now = time();
+        $userId = auth_set_password($email, $password, $now);
         log_security('auth.password.set', ['user' => $userId]);
-        flash_set($g_session, 'success', 'Your password has been saved and you are logged in.');
-        http_redirect('/');
+        $target = auth_login_or_challenge($g_session, $userId, '/', $now, $_SERVER, emailProven: true);
+        flash_set($g_session, 'success', $target === '/'
+            ? 'Your password has been saved and you are logged in.'
+            : 'Your password has been saved. Enter the code of your authenticator app to log in.');
+        http_redirect($target);
     }
     http_response_code(422);
 }

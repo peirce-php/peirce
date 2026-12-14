@@ -8,6 +8,32 @@ declare(strict_types=1);
  * roles are read from the database by the page on every request, so a revoked permission takes effect at once.
  */
 
+/**
+ * The second factors users may turn on in their profile (D45): 'totp' (an authenticator app, with recovery codes)
+ * and 'email' (a code sent by email at every login). Empty: none is offered, every login is password only.
+ * A user who turned one on is always asked for it, even if it is no longer offered. The environment variable
+ * AUTH_SECOND_FACTORS overrides the list: comma-separated, or "none".
+ *
+ * @var list<'totp'|'email'>
+ */
+const AUTH_SECOND_FACTORS = [];
+
+/** Seconds to enter the second factor after the password, and how many wrong codes end the attempt (ASVS 6.5.5). */
+const AUTH_CHALLENGE_LIFETIME = 600;
+const AUTH_CHALLENGE_ATTEMPTS = 5;
+
+/** Wrong second-factor codes per user, [hits, window in seconds], across attempts (ASVS 6.6.3). */
+const AUTH_CHALLENGE_LIMITS = ['user' => [10, 900]];
+
+/**
+ * Seconds after a login during which the profile can change the password, the second factor and the sessions
+ * without asking to log in again (ASVS 7.5.1: full reauthentication before sensitive changes).
+ */
+const AUTH_REAUTH_WINDOW = 900;
+
+/** Recovery codes made for an authenticator app, each usable once. */
+const AUTH_RECOVERY_CODES = 10;
+
 /** Argon2id parameters (ASVS 5.0 / OWASP): 64 MiB of memory, 4 passes, 1 thread. */
 const AUTH_ARGON2_OPTIONS = ['memory_cost' => 65536, 'time_cost' => 4, 'threads' => 1];
 
@@ -102,16 +128,85 @@ function auth_password_needs_rehash(string $hash): bool
 }
 
 /**
- * Logs the user in: a new session token (session fixation, ASVS) and the user id in the session.
- * Call it only after the password has been verified.
+ * Logs the user in: a new session token (session fixation, ASVS) and the user id in the session, with the time of
+ * the login (auth_reauthenticated()) and, from $server ($_SERVER), the device and the IP address, so the user can
+ * recognize the session in their profile. Call it only after every factor has been verified: usually
+ * auth_login_or_challenge() does.
  *
  * @param array{token: ?string, data: array<string, mixed>, created_at: ?int, had_cookie: bool, new_token: bool, stale: list<string>} $session
  * @param-out array{token: ?string, data: array<string, mixed>, created_at: ?int, had_cookie: bool, new_token: bool, stale: list<string>} $session
+ * @param array<string, mixed> $server
  */
-function auth_login(array &$session, int $userId): void
+function auth_login(array &$session, int $userId, int $now, array $server): void
 {
+    sess_forget($session, '_challenge');
     sess_regenerate($session);
     sess_set($session, AUTH_SESSION_KEY, $userId);
+    sess_set($session, '_auth_at', $now);
+    sess_set($session, '_device', auth_device(is_string($server['HTTP_USER_AGENT'] ?? null) ? $server['HTTP_USER_AGENT'] : ''));
+    $ip = $server['REMOTE_ADDR'] ?? null;
+    sess_set($session, '_ip', is_string($ip) && filter_var($ip, FILTER_VALIDATE_IP) !== false ? $ip : null);
+}
+
+/**
+ * Logs in the user $userId, whose password has just been verified, or asks for their second factor first.
+ * Returns where to send the browser: $next, or /auth/verify where the code is entered (auth_challenge_start()).
+ * $emailProven: the user just opened a link sent by email, which already proves what an email code would.
+ *
+ * @param array<string, mixed> $server
+ */
+function auth_login_or_challenge(
+    array &$session,
+    int $userId,
+    string $next,
+    int $now,
+    array $server,
+    bool $emailProven = false,
+    ?PDO $pdo = null,
+): string {
+    $user = db_one('SELECT id, email, second_factor FROM users WHERE id = ?', [$userId], $pdo)
+        ?? throw new RuntimeException("No such user: $userId");
+    if ($user['second_factor'] === null || ($user['second_factor'] === 'email' && $emailProven)) {
+        auth_login($session, $userId, $now, $server);
+        log_security('auth.login.succeeded', ['user' => $userId, 'factor' => $user['second_factor'] === 'email' ? 'email link' : null]);
+        return $next;
+    }
+    auth_challenge_start($session, $user, $next, $now, $pdo);
+    return '/auth/verify';
+}
+
+/**
+ * true if the session logged in (password and second factor) less than AUTH_REAUTH_WINDOW seconds ago: then the
+ * profile may change the password, the second factor and the sessions. Otherwise send the user to
+ * /auth/confirm?next=... first.
+ */
+function auth_reauthenticated(array $session, int $now): bool
+{
+    $at = sess_get($session, '_auth_at');
+    return auth_user_id($session) !== null && is_int($at) && $now - $at < AUTH_REAUTH_WINDOW;
+}
+
+/** A short description of the browser and system of a User-Agent ("Firefox on Linux"), for the list of sessions. */
+function auth_device(string $userAgent): string
+{
+    $browser = match (true) {
+        str_contains($userAgent, 'Edg/') => 'Edge',
+        str_contains($userAgent, 'OPR/') => 'Opera',
+        str_contains($userAgent, 'Firefox/') || str_contains($userAgent, 'FxiOS/') => 'Firefox',
+        str_contains($userAgent, 'Chrome/') || str_contains($userAgent, 'CriOS/') => 'Chrome',
+        str_contains($userAgent, 'Safari/') => 'Safari',
+        default => 'A browser',
+    };
+    $system = match (true) {
+        str_contains($userAgent, 'iPhone') || str_contains($userAgent, 'iPad') => 'iOS',
+        str_contains($userAgent, 'Android') => 'Android',
+        str_contains($userAgent, 'Windows') => 'Windows',
+        str_contains($userAgent, 'Mac OS X') || str_contains($userAgent, 'Macintosh') => 'macOS',
+        str_contains($userAgent, 'CrOS') => 'ChromeOS',
+        str_contains($userAgent, 'Linux') => 'Linux',
+        default => null,
+    };
+    return $system === null ? $browser : "$browser on $system";
 }
 
 /**
@@ -175,11 +270,11 @@ function auth_deny(?int $userId = null): never
 /**
  * A user by email (case-insensitive), or null.
  *
- * @return array{id: int, email: string, password_hash: string, role: ?string, disabled_at: ?int}|null
+ * @return array{id: int, email: string, password_hash: string, role: ?string, disabled_at: ?int, second_factor: ?string}|null
  */
 function auth_user_by_email(string $email, ?PDO $pdo = null): ?array
 {
-    return db_one('SELECT id, email, password_hash, role, disabled_at FROM users WHERE email = ?', [$email], $pdo);
+    return db_one('SELECT id, email, password_hash, role, disabled_at, second_factor FROM users WHERE email = ?', [$email], $pdo);
 }
 
 /**
@@ -531,7 +626,7 @@ function auth_limits_hit(array $limits, int $now, ?PDO $pdo = null): void
  * The logged-in user, read from the database on every call: null for an anonymous visitor, and for an account
  * deleted or disabled since the login, so that takes effect at the next request.
  *
- * @return array{id: int, email: string, role: ?string}|null
+ * @return array{id: int, email: string, role: ?string, second_factor: ?string}|null
  */
 function auth_user(array $session, ?PDO $pdo = null): ?array
 {
@@ -539,7 +634,7 @@ function auth_user(array $session, ?PDO $pdo = null): ?array
     if ($userId === null) {
         return null;
     }
-    return db_one('SELECT id, email, role FROM users WHERE id = ? AND disabled_at IS NULL', [$userId], $pdo);
+    return db_one('SELECT id, email, role, second_factor FROM users WHERE id = ? AND disabled_at IS NULL', [$userId], $pdo);
 }
 
 /**
@@ -566,4 +661,322 @@ function auth_nav(array &$session, ?PDO $pdo = null): string
         // Only a logged-in user gets a form: anonymous pages keep creating no session.
         'csrf' => $email === null ? '' : csrf_field($session),
     ]);
+}
+
+/**
+ * The second factors offered to users: AUTH_SECOND_FACTORS, or the environment variable of the same name
+ * (comma-separated, "none" for none). Throws for an unknown factor.
+ *
+ * @return list<'totp'|'email'>
+ */
+function auth_second_factors(): array
+{
+    $value = config_get('AUTH_SECOND_FACTORS', AUTH_SECOND_FACTORS === [] ? 'none' : implode(',', AUTH_SECOND_FACTORS));
+    $factors = $value === 'none' ? [] : array_map(trim(...), explode(',', $value));
+    foreach ($factors as $factor) {
+        if (!in_array($factor, ['totp', 'email'], true)) {
+            throw new UnexpectedValueException("Unknown second factor in AUTH_SECOND_FACTORS: $factor");
+        }
+    }
+    return array_values(array_unique($factors));
+}
+
+/**
+ * Turns the user's second factor to 'email' or off (null), and logs it. Turning it off also forgets the
+ * authenticator app and its recovery codes: what an administrator does, after checking who is asking, for a user
+ * who lost their phone and their codes (ASVS 6.4.4). An authenticator app is turned on with auth_totp_enable().
+ */
+function auth_second_factor_set(int $userId, ?string $factor, int $now, ?PDO $pdo = null): void
+{
+    if ($factor !== null && $factor !== 'email') {
+        throw new InvalidArgumentException("Use auth_totp_enable() for an authenticator app, not: $factor");
+    }
+    db_transaction(static function (PDO $tx) use ($userId, $factor, $now): void {
+        db_run(
+            'UPDATE users SET second_factor = ?, totp_secret = NULL, totp_last_step = NULL, updated_at = ? WHERE id = ?',
+            [$factor, $now, $userId],
+            $tx,
+        );
+        db_run('DELETE FROM auth_recovery_codes WHERE user_id = ?', [$userId], $tx);
+    }, $pdo);
+    log_security($factor === null ? 'auth.second_factor.disabled' : 'auth.second_factor.enabled', ['user' => $userId, 'factor' => $factor]);
+}
+
+/** RFC 4648 base32 of $bytes, without padding: how authenticator apps take their key. */
+function auth_base32_encode(string $bytes): string
+{
+    $bits = implode('', array_map(static fn(string $c): string => str_pad(decbin(ord($c)), 8, '0', STR_PAD_LEFT), str_split($bytes)));
+    $bits = str_pad($bits, (int) ceil(strlen($bits) / 5) * 5, '0');
+    return implode('', array_map(static fn(string $chunk): string => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[bindec($chunk)], str_split($bits, 5)));
+}
+
+/** The bytes of a base32 string (case, spaces and padding ignored). Throws if it is not base32. */
+function auth_base32_decode(string $text): string
+{
+    $text = strtoupper((string) preg_replace('/[\s=]+/', '', $text));
+    if (preg_match('/^[A-Z2-7]*$/D', $text) !== 1) {
+        throw new InvalidArgumentException('Not base32');
+    }
+    $bits = implode('', array_map(
+        static fn(string $c): string => str_pad(decbin(strpos('ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', $c)), 5, '0', STR_PAD_LEFT),
+        str_split($text),
+    ));
+    return implode('', array_map(static fn(string $byte): string => chr(bindec($byte)), str_split(substr($bits, 0, intdiv(strlen($bits), 8) * 8), 8)));
+}
+
+/** A new authenticator key: 160 random bits in base32 (RFC 4226 recommends 160). */
+function auth_totp_secret(): string
+{
+    return auth_base32_encode(random_bytes(20));
+}
+
+/** The 6-digit code of $secret (base32) for the 30-second $step (RFC 6238: HMAC-SHA1, as every app supports). */
+function auth_totp_code(string $secret, int $step): string
+{
+    $hash = hash_hmac('sha1', pack('J', $step), auth_base32_decode($secret), true);
+    $offset = ord($hash[19]) & 0x0F;
+    $number = ((ord($hash[$offset]) & 0x7F) << 24) | (ord($hash[$offset + 1]) << 16) | (ord($hash[$offset + 2]) << 8) | ord($hash[$offset + 3]);
+    return str_pad((string) ($number % 1_000_000), 6, '0', STR_PAD_LEFT);
+}
+
+/**
+ * The step whose code is $code, within one step of $now either way (clocks drift), or null. Steps up to $usedStep
+ * do not count: a code works only once (ASVS 6.5.1).
+ */
+function auth_totp_match(string $secret, string $code, int $now, ?int $usedStep = null): ?int
+{
+    if (preg_match('/^\d{6}$/D', $code) !== 1) {
+        return null;
+    }
+    $current = intdiv($now, 30);
+    foreach ([$current - 1, $current, $current + 1] as $step) {
+        if (($usedStep === null || $step > $usedStep) && hash_equals(auth_totp_code($secret, $step), $code)) {
+            return $step;
+        }
+    }
+    return null;
+}
+
+/**
+ * The otpauth:// URI of $secret for the account $email, as authenticator apps read it from a QR code; the site's
+ * name is the issuer.
+ */
+function auth_totp_uri(string $secret, string $email): string
+{
+    $issuer = rawurlencode(view_site_name());
+    return "otpauth://totp/$issuer:" . rawurlencode($email) . "?secret=$secret&issuer=$issuer&algorithm=SHA1&digits=6&period=30";
+}
+
+/**
+ * Turns on the authenticator app with $secret if $code is its current code (so the app is known to work), and
+ * returns new recovery codes to show the user once. null if the code is wrong: nothing changes.
+ *
+ * @return list<string>|null
+ */
+function auth_totp_enable(int $userId, string $secret, string $code, int $now, ?PDO $pdo = null): ?array
+{
+    $step = auth_totp_match($secret, $code, $now);
+    if ($step === null) {
+        return null;
+    }
+    $codes = db_transaction(static function (PDO $tx) use ($userId, $secret, $step, $now): array {
+        db_run(
+            "UPDATE users SET second_factor = 'totp', totp_secret = ?, totp_last_step = ?, updated_at = ? WHERE id = ?",
+            [$secret, $step, $now, $userId],
+            $tx,
+        );
+        return auth_recovery_codes_create($userId, $tx);
+    }, $pdo);
+    log_security('auth.second_factor.enabled', ['user' => $userId, 'factor' => 'totp']);
+    return $codes;
+}
+
+/**
+ * New recovery codes for the user, replacing the old ones: AUTH_RECOVERY_CODES codes of 120 random bits, written as
+ * six groups of four base32 characters. Only their SHA-256 is stored; show them to the user once.
+ *
+ * @return list<string>
+ */
+function auth_recovery_codes_create(int $userId, ?PDO $pdo = null): array
+{
+    db_run('DELETE FROM auth_recovery_codes WHERE user_id = ?', [$userId], $pdo);
+    $codes = [];
+    for ($i = 0; $i < AUTH_RECOVERY_CODES; $i++) {
+        $code = auth_base32_encode(random_bytes(15));
+        db_run('INSERT INTO auth_recovery_codes (id, user_id) VALUES (?, ?)', [hash('sha256', $code), $userId], $pdo);
+        $codes[] = strtolower(implode('-', str_split($code, 4)));
+    }
+    log_security('auth.recovery_codes.created', ['user' => $userId]);
+    return $codes;
+}
+
+/** Uses up the recovery code $code of the user (case, spaces and dashes ignored): true if it was valid. */
+function auth_recovery_code_use(int $userId, string $code, ?PDO $pdo = null): bool
+{
+    $normalized = strtoupper((string) preg_replace('/[\s-]+/', '', $code));
+    $used = db_run('DELETE FROM auth_recovery_codes WHERE id = ? AND user_id = ?', [hash('sha256', $normalized), $userId], $pdo) === 1;
+    if ($used) {
+        log_security('auth.recovery_code.used', ['user' => $userId, 'left' => auth_recovery_codes_left($userId, $pdo)]);
+    }
+    return $used;
+}
+
+/** How many unused recovery codes the user has. */
+function auth_recovery_codes_left(int $userId, ?PDO $pdo = null): int
+{
+    return db_value('SELECT count(*) FROM auth_recovery_codes WHERE user_id = ?', [$userId], $pdo);
+}
+
+/**
+ * Starts the second step of a login: the session remembers who passed the password, for AUTH_CHALLENGE_LIFETIME
+ * seconds, and where to go next. For the 'email' factor a 6-digit code is emailed now; only its SHA-256 stays in the
+ * session. The session is not logged in until auth_challenge_verify() succeeds.
+ *
+ * @param array{id: int, email: string, second_factor: ?string} $user
+ */
+function auth_challenge_start(array &$session, array $user, string $next, int $now, ?PDO $pdo = null): void
+{
+    $challenge = [
+        'user' => $user['id'],
+        'factor' => $user['second_factor'] ?? throw new InvalidArgumentException('The user has no second factor'),
+        'next' => $next,
+        'expires_at' => $now + AUTH_CHALLENGE_LIFETIME,
+        'attempts' => 0,
+        'code' => null,
+    ];
+    sess_set($session, '_challenge', $challenge);
+    if ($challenge['factor'] === 'email') {
+        auth_challenge_send($session, $user['email'], $now);
+    }
+    log_security('auth.challenge.started', ['user' => $user['id'], 'factor' => $challenge['factor']]);
+}
+
+/**
+ * Emails a new code for the pending 'email' challenge, replacing the previous one, and restarts its time.
+ * Throws if there is none.
+ */
+function auth_challenge_send(array &$session, string $email, int $now): void
+{
+    $challenge = auth_challenge($session, $now);
+    if ($challenge === null || $challenge['factor'] !== 'email') {
+        throw new LogicException('No email challenge to send a code for');
+    }
+    $code = str_pad((string) random_int(0, 999_999), 6, '0', STR_PAD_LEFT);
+    sess_set($session, '_challenge', [...$challenge, 'code' => hash('sha256', $code), 'expires_at' => $now + AUTH_CHALLENGE_LIFETIME]);
+    $vars = ['code' => $code, 'minutes' => intdiv(AUTH_CHALLENGE_LIFETIME, 60)];
+    $views = __DIR__ . '/views/emails/';
+    mail_send(
+        $email,
+        'Your login code', // not in the subject: notifications and mail logs show subjects
+        view_render($views . 'code.txt.php', $vars),
+        view_render($views . 'code.html.php', $vars),
+    );
+}
+
+/**
+ * The pending challenge of the session, or null if there is none or its time is over.
+ *
+ * @return array{user: int, factor: string, next: string, expires_at: int, attempts: int, code: ?string}|null
+ */
+function auth_challenge(array $session, int $now): ?array
+{
+    $challenge = sess_get($session, '_challenge');
+    return is_array($challenge) && $challenge['expires_at'] > $now ? $challenge : null;
+}
+
+/**
+ * Checks $code against the pending challenge: the emailed code, or the authenticator's code (each usable once), or
+ * one of its recovery codes. Returns the user's id when it is right; then call auth_login(). A wrong code counts:
+ * after AUTH_CHALLENGE_ATTEMPTS the challenge ends and the login starts over. A disabled account never passes.
+ */
+function auth_challenge_verify(array &$session, string $code, int $now, ?PDO $pdo = null): ?int
+{
+    $challenge = auth_challenge($session, $now);
+    if ($challenge === null) {
+        return null;
+    }
+    $user = db_one(
+        'SELECT id, totp_secret, totp_last_step FROM users WHERE id = ? AND disabled_at IS NULL AND second_factor = ?',
+        [$challenge['user'], $challenge['factor']],
+        $pdo,
+    );
+    $code = trim($code);
+    $valid = $user !== null && match ($challenge['factor']) {
+        'email' => $challenge['code'] !== null && hash_equals($challenge['code'], hash('sha256', $code)),
+        'totp' => strlen((string) preg_replace('/[\s-]+/', '', $code)) > 6
+            ? auth_recovery_code_use($user['id'], $code, $pdo)
+            : auth_totp_use($user['id'], (string) $user['totp_secret'], $user['totp_last_step'], $code, $now, $pdo),
+        default => false,
+    };
+    if ($valid) {
+        sess_forget($session, '_challenge');
+        return $challenge['user'];
+    }
+    $attempts = $challenge['attempts'] + 1;
+    $attempts >= AUTH_CHALLENGE_ATTEMPTS
+        ? sess_forget($session, '_challenge')
+        : sess_set($session, '_challenge', [...$challenge, 'attempts' => $attempts]);
+    log_security('auth.challenge.failed', ['user' => $challenge['user'], 'factor' => $challenge['factor'], 'attempts' => $attempts]);
+    return null;
+}
+
+/**
+ * true if $code is the user's authenticator code now and was not used yet; it is then marked as used, atomically,
+ * so two requests with the same code cannot both pass.
+ */
+function auth_totp_use(int $userId, string $secret, ?int $usedStep, string $code, int $now, ?PDO $pdo = null): bool
+{
+    $step = auth_totp_match($secret, $code, $now, $usedStep);
+    return $step !== null && db_run(
+        'UPDATE users SET totp_last_step = ? WHERE id = ? AND (totp_last_step IS NULL OR totp_last_step < ?)',
+        [$step, $userId, $step],
+        $pdo,
+    ) === 1;
+}
+
+/**
+ * The rate limits of second-factor codes for the user (AUTH_CHALLENGE_LIMITS), counting wrong codes.
+ *
+ * @return array<string, array{key: string, limit: int, window: int}>
+ */
+function auth_challenge_limits(int $userId): array
+{
+    return auth_limits(['user' => "challenge:user:$userId"], AUTH_CHALLENGE_LIMITS);
+}
+
+/**
+ * The logged-in sessions of the user, the newest first: the session's key (sessions.id, the SHA-256 of its token,
+ * which cannot be turned back into it), when it logged in, when it expires, and the device and IP of the login.
+ *
+ * @return list<array{id: string, created_at: int, expires_at: int, device: ?string, ip: ?string}>
+ */
+function auth_sessions(int $userId, int $now, ?PDO $pdo = null): array
+{
+    return db_all(
+        "SELECT id, created_at, expires_at, json_extract(data, '$._device') AS device, json_extract(data, '$._ip') AS ip
+         FROM sessions WHERE json_extract(data, '$." . AUTH_SESSION_KEY . "') = ? AND expires_at > ?
+         ORDER BY created_at DESC, id",
+        [$userId, $now],
+        $pdo,
+    );
+}
+
+/**
+ * Ends the sessions $ids of the user (ASVS 7.5.2): keys from auth_sessions(); keys of other users' sessions are
+ * ignored. Returns how many ended.
+ *
+ * @param list<string> $ids
+ */
+function auth_end_user_sessions(int $userId, array $ids, ?PDO $pdo = null): int
+{
+    $ended = 0;
+    foreach (array_unique($ids) as $id) {
+        $ended += db_run(
+            "DELETE FROM sessions WHERE id = ? AND json_extract(data, '$." . AUTH_SESSION_KEY . "') = ?",
+            [$id, $userId],
+            $pdo,
+        );
+    }
+    log_security('auth.sessions.ended', ['user' => $userId, 'sessions' => $ended, 'by' => 'user']);
+    return $ended;
 }

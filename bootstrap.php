@@ -21,6 +21,7 @@ require __DIR__ . '/lib/ratelimit.php';
 require __DIR__ . '/lib/view.php';
 require __DIR__ . '/lib/mail.php';
 require __DIR__ . '/lib/sitemap.php';
+require __DIR__ . '/lib/qr.php';
 
 // The project's configuration (D35): name, modules and core pages, checked before anything uses them.
 require __DIR__ . '/app.php';

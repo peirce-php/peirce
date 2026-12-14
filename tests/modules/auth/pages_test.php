@@ -93,6 +93,16 @@ $events = static function (string $event): array {
     return array_values(array_filter(test_http_log_entries(), static fn(array $e): bool => ($e['event'] ?? null) === $event));
 };
 
+/** Gives the user $email a second factor: 'email', or 'totp' with a new key, which is returned. */
+$factor = static function (string $email, string $factor) use ($db): string {
+    $secret = $factor === 'totp' ? auth_totp_secret() : '';
+    db_run('UPDATE users SET second_factor = ?, totp_secret = ? WHERE email = ?', [$factor, $secret ?: null, $email], $db());
+    return $secret;
+};
+
+/** A 6-digit code that is not $code. */
+$wrongCode = static fn(string $code): string => $code === '000000' ? '111111' : '000000';
+
 $form = ['Content-Type' => 'application/x-www-form-urlencoded'];
 
 return [
@@ -215,6 +225,96 @@ return [
         $user('ada@example.com', 'a quiet morning by the river');
         $page = $open('/auth/logout', $login('ada@example.com', 'a quiet morning by the river'));
         test_assert_contains('no-store', $page['response']['headers']['cache-control'] ?? '');
+    },
+
+    'with a code by email the login goes on at /auth/verify, and the emailed code logs in' => static function () use ($clean, $user, $factor, $wrongCode, $open, $post, $mailTo, $cookieOf, $loggedIn): void {
+        $clean();
+        $user('ada@example.com', 'a quiet morning by the river');
+        $factor('ada@example.com', 'email');
+        $session = $open('/auth/login?next=/about');
+        $response = $post('/auth/login', ['email' => 'ada@example.com', 'password' => 'a quiet morning by the river', 'next' => '/about'], $session);
+        test_assert_same('/auth/verify', $response['headers']['location'] ?? null);
+        test_assert_true(!$loggedIn($session['cookie']), 'not yet');
+        $mail = $mailTo('ada@example.com');
+        test_assert_same('Your login code', $mail['subject'] ?? null);
+        preg_match('/\b(\d{6})\b/', $mail['text'], $code);
+        $page = $open('/auth/verify', $session['cookie']);
+        test_assert_same(200, $page['response']['status']);
+        test_assert_contains('autocomplete="one-time-code"', $page['response']['body']);
+        test_assert_contains('Send a new code', $page['response']['body']);
+        test_assert_same(422, $post('/auth/verify', ['code' => $wrongCode($code[1])], $page)['status']);
+        $done = $post('/auth/verify', ['code' => " {$code[1]} "], $page);
+        test_assert_same('/about', $done['headers']['location'] ?? null);
+        $cookie = $cookieOf($done);
+        test_assert_true($cookie !== null && $cookie !== $session['cookie'], 'a new session token');
+        test_assert_true($loggedIn($cookie));
+    },
+
+    'with an authenticator app the login asks for its code' => static function () use ($clean, $user, $factor, $open, $post, $cookieOf, $loggedIn): void {
+        $clean();
+        $user('ada@example.com', 'a quiet morning by the river');
+        $secret = $factor('ada@example.com', 'totp');
+        $session = $open('/auth/login');
+        test_assert_same('/auth/verify', $post('/auth/login', ['email' => 'ada@example.com', 'password' => 'a quiet morning by the river'], $session)['headers']['location'] ?? null);
+        $page = $open('/auth/verify', $session['cookie']);
+        test_assert_contains('authenticator app', $page['response']['body']);
+        test_assert_true(!str_contains($page['response']['body'], 'Send a new code'));
+        $done = $post('/auth/verify', ['code' => auth_totp_code($secret, intdiv(time(), 30))], $page);
+        test_assert_same('/', $done['headers']['location'] ?? null);
+        test_assert_true($loggedIn((string) $cookieOf($done)));
+    },
+
+    'without a pending login /auth/verify sends back to the login' => static function (): void {
+        $response = test_http('GET', '/auth/verify');
+        test_assert_same(303, $response['status']);
+        test_assert_same('/auth/login', $response['headers']['location'] ?? null);
+    },
+
+    'wrong codes send back to the login after AUTH_CHALLENGE_ATTEMPTS' => static function () use ($clean, $user, $factor, $wrongCode, $open, $post): void {
+        $clean();
+        $user('ada@example.com', 'a quiet morning by the river');
+        $secret = $factor('ada@example.com', 'totp');
+        $session = $open('/auth/login');
+        $post('/auth/login', ['email' => 'ada@example.com', 'password' => 'a quiet morning by the river'], $session);
+        $page = $open('/auth/verify', $session['cookie']);
+        $wrong = $wrongCode(auth_totp_code($secret, intdiv(time(), 30)));
+        for ($i = 1; $i < AUTH_CHALLENGE_ATTEMPTS; $i++) {
+            test_assert_same(422, $post('/auth/verify', ['code' => $wrong], $page)['status']);
+        }
+        test_assert_same('/auth/login', $post('/auth/verify', ['code' => $wrong], $page)['headers']['location'] ?? null);
+    },
+
+    'a password reset does not skip the authenticator app, but counts as the email code' => static function () use ($clean, $user, $factor, $askLink, $mailTo, $tokenOf, $open, $post, $cookieOf, $loggedIn): void {
+        $clean();
+        $user('ada@example.com', 'a quiet morning by the river');
+        $factor('ada@example.com', 'totp');
+        $askLink('/auth/password-reset', 'ada@example.com');
+        $page = $open('/auth/password?token=' . $tokenOf($mailTo('ada@example.com')));
+        $response = $post('/auth/password', ['token' => $tokenOf($mailTo('ada@example.com')), 'password' => 'another long secret phrase', 'password_confirm' => 'another long secret phrase'], $page);
+        test_assert_same('/auth/verify', $response['headers']['location'] ?? null);
+        test_assert_true(!$loggedIn($page['cookie']), 'the code is still needed');
+
+        $clean();
+        $user('bob@example.com', 'a quiet morning by the river');
+        $factor('bob@example.com', 'email');
+        $askLink('/auth/password-reset', 'bob@example.com');
+        $token = $tokenOf($mailTo('bob@example.com'));
+        $response = $post('/auth/password', ['token' => $token, 'password' => 'another long secret phrase', 'password_confirm' => 'another long secret phrase'], $open("/auth/password?token=$token"));
+        test_assert_same('/', $response['headers']['location'] ?? null);
+        test_assert_true($loggedIn((string) $cookieOf($response)));
+    },
+
+    'confirm it is you: the password again, then back where the user was' => static function () use ($clean, $user, $login, $open, $post, $cookieOf): void {
+        test_assert_same('/auth/login', test_http('GET', '/auth/confirm')['headers']['location'] ?? null, 'only for a logged-in user');
+        $clean();
+        $user('ada@example.com', 'a quiet morning by the river');
+        $page = $open('/auth/confirm?next=/dashboard/profile', $login('ada@example.com', 'a quiet morning by the river'));
+        test_assert_contains('name="next" value="/dashboard/profile"', $page['response']['body']);
+        test_assert_same(422, $post('/auth/confirm', ['password' => 'wrong', 'next' => '/dashboard/profile'], $page)['status']);
+        $response = $post('/auth/confirm', ['password' => 'a quiet morning by the river', 'next' => '/dashboard/profile'], $page);
+        test_assert_same('/dashboard/profile', $response['headers']['location'] ?? null);
+        $again = $open('/auth/confirm', (string) $cookieOf($response));
+        test_assert_same('/', $post('/auth/confirm', ['password' => 'a quiet morning by the river', 'next' => '//evil.example'], $again)['headers']['location'] ?? null, 'local paths only');
     },
 
     'an anonymous visitor is sent away from the logout page' => static function (): void {

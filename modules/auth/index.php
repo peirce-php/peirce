@@ -13,6 +13,8 @@ $g_page = match ($g_route) {
     '/auth/register' => 'register.php',
     '/auth/password-reset' => 'password-reset.php',
     '/auth/password' => 'password.php',
+    '/auth/verify' => 'verify.php',
+    '/auth/confirm' => 'confirm.php',
     default => null,
 };
 

@@ -81,7 +81,7 @@ return [
         $state['token'] = sess_new_token();
         $old = $state['token'];
         csrf_token($state);
-        auth_login($state, 42);
+        auth_login($state, 42, 1_800_000_000, []);
         test_assert_same(42, auth_user_id($state));
         test_assert_same(null, $state['token'], 'a new token is issued at save');
         test_assert_same([$old], $state['stale'], 'the old token is deleted at save');
@@ -96,7 +96,7 @@ return [
 
     'auth_logout empties the session' => static function () use ($session): void {
         $state = $session();
-        auth_login($state, 42);
+        auth_login($state, 42, 1_800_000_000, []);
         sess_set($state, 'cart', [1, 2]);
         auth_logout($state);
         test_assert_same(null, auth_user_id($state));
@@ -105,7 +105,7 @@ return [
 
     'auth_require returns the id of the logged-in user' => static function () use ($session): void {
         $state = $session();
-        auth_login($state, 42);
+        auth_login($state, 42, 1_800_000_000, []);
         test_assert_same(42, auth_require($state));
     },
 
@@ -286,6 +286,195 @@ return [
         );
     },
 
+    'auth_login records when, from which device and IP: the profile lists it, auth_reauthenticated reads it' => static function () use ($session, $now): void {
+        $state = $session();
+        sess_set($state, '_challenge', ['user' => 42]);
+        auth_login($state, 42, $now, ['HTTP_USER_AGENT' => 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0', 'REMOTE_ADDR' => '203.0.113.9']);
+        test_assert_same($now, sess_get($state, '_auth_at'));
+        test_assert_same('Firefox on Linux', sess_get($state, '_device'));
+        test_assert_same('203.0.113.9', sess_get($state, '_ip'));
+        test_assert_same(null, sess_get($state, '_challenge'), 'a pending challenge is over');
+        test_assert_true(auth_reauthenticated($state, $now + AUTH_REAUTH_WINDOW - 1));
+        test_assert_true(!auth_reauthenticated($state, $now + AUTH_REAUTH_WINDOW), 'only for a while');
+        auth_login($state, 42, $now, ['REMOTE_ADDR' => 'not an ip']);
+        test_assert_same(null, sess_get($state, '_ip'));
+        test_assert_true(!auth_reauthenticated($session(), $now), 'an anonymous session never is');
+    },
+
+    'auth_device names browser and system' => static function (): void {
+        $cases = [
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0' => 'Edge on Windows',
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15' => 'Safari on macOS',
+            'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0 Mobile/15E148 Safari/604.1' => 'Chrome on iOS',
+            'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36' => 'Chrome on Android',
+            '' => 'A browser',
+            'curl/8.0' => 'A browser',
+        ];
+        foreach ($cases as $agent => $device) {
+            test_assert_same($device, auth_device($agent), $agent);
+        }
+    },
+
+    'auth_second_factors reads the environment, and refuses unknown factors' => static function (): void {
+        $run = static fn(string $value): array => test_php('require "bootstrap.php"; echo json_encode(auth_second_factors());', ['AUTH_SECOND_FACTORS' => $value]);
+        test_assert_same('["totp","email"]', $run('totp, email,totp')['stdout']);
+        test_assert_same('[]', $run('none')['stdout']);
+        test_assert_contains('Unknown second factor', $run('sms')['stderr']);
+    },
+
+    'base32 round trip, RFC 4648' => static function (): void {
+        test_assert_same('MZXW6YTBOI', auth_base32_encode('foobar'));
+        test_assert_same('foobar', auth_base32_decode('mzxw 6ytb oi=='));
+        $bytes = random_bytes(20);
+        test_assert_same($bytes, auth_base32_decode(auth_base32_encode($bytes)));
+        test_assert_same(32, strlen(auth_totp_secret()));
+        test_assert_throws(InvalidArgumentException::class, static fn() => auth_base32_decode('not base32!'));
+    },
+
+    'auth_totp_code gives the codes of RFC 6238 (SHA-1, last 6 digits)' => static function (): void {
+        $secret = auth_base32_encode('12345678901234567890');
+        foreach ([59 => '287082', 1111111109 => '081804', 1234567890 => '005924', 2000000000 => '279037'] as $time => $code) {
+            test_assert_same($code, auth_totp_code($secret, intdiv($time, 30)), "T=$time");
+        }
+    },
+
+    'auth_totp_match accepts one step of drift, and never a step already used' => static function () use ($now): void {
+        $secret = auth_totp_secret();
+        $step = intdiv($now, 30);
+        test_assert_same($step, auth_totp_match($secret, auth_totp_code($secret, $step), $now));
+        test_assert_same($step - 1, auth_totp_match($secret, auth_totp_code($secret, $step - 1), $now));
+        test_assert_same($step + 1, auth_totp_match($secret, auth_totp_code($secret, $step + 1), $now));
+        test_assert_same(null, auth_totp_match($secret, auth_totp_code($secret, $step - 2), $now));
+        test_assert_same(null, auth_totp_match($secret, auth_totp_code($secret, $step), $now, $step), 'used');
+        test_assert_same(null, auth_totp_match($secret, 'abcdef', $now));
+    },
+
+    'auth_totp_uri is what authenticator apps read' => static function (): void {
+        $uri = auth_totp_uri('JBSWY3DPEHPK3PXP', 'ada+x@example.com');
+        $issuer = rawurlencode(view_site_name());
+        test_assert_same("otpauth://totp/$issuer:ada%2Bx%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=$issuer&algorithm=SHA1&digits=6&period=30", $uri);
+    },
+
+    'auth_totp_enable needs a right code, then gives recovery codes that work once' => static function () use ($db, $user, $now): void {
+        $pdo = $db();
+        $id = $user($pdo, 'ada@example.com', 'x');
+        $secret = auth_totp_secret();
+        test_assert_same(null, auth_totp_enable($id, $secret, '000000' === auth_totp_code($secret, intdiv($now, 30)) ? '111111' : '000000', $now, $pdo));
+        test_assert_same(null, db_value('SELECT second_factor FROM users WHERE id = ?', [$id], $pdo), 'nothing changes');
+        $codes = auth_totp_enable($id, $secret, auth_totp_code($secret, intdiv($now, 30)), $now, $pdo);
+        test_assert_same(AUTH_RECOVERY_CODES, count($codes));
+        test_assert_true(preg_match('/^([a-z2-7]{4}-){5}[a-z2-7]{4}$/', $codes[0]) === 1, $codes[0]);
+        test_assert_same(['totp', $secret], array_values(db_one('SELECT second_factor, totp_secret FROM users WHERE id = ?', [$id], $pdo)));
+        test_assert_true(auth_recovery_code_use($id, strtoupper(str_replace('-', ' ', $codes[0])), $pdo), 'case and separators do not matter');
+        test_assert_true(!auth_recovery_code_use($id, $codes[0], $pdo), 'once');
+        test_assert_same(AUTH_RECOVERY_CODES - 1, auth_recovery_codes_left($id, $pdo));
+        $other = $user($pdo, 'bob@example.com', 'x');
+        test_assert_true(!auth_recovery_code_use($other, $codes[1], $pdo), 'only for their user');
+        $new = auth_recovery_codes_create($id, $pdo);
+        test_assert_true(!auth_recovery_code_use($id, $codes[1], $pdo), 'new codes replace the old ones');
+        test_assert_true(auth_recovery_code_use($id, $new[0], $pdo));
+    },
+
+    'auth_second_factor_set turns the email code on, and off with the app and its codes' => static function () use ($db, $user, $now): void {
+        $pdo = $db();
+        $id = $user($pdo, 'ada@example.com', 'x');
+        $secret = auth_totp_secret();
+        auth_totp_enable($id, $secret, auth_totp_code($secret, intdiv($now, 30)), $now, $pdo);
+        auth_second_factor_set($id, 'email', $now, $pdo);
+        test_assert_same(['email', null], array_values(db_one('SELECT second_factor, totp_secret FROM users WHERE id = ?', [$id], $pdo)));
+        test_assert_same(0, auth_recovery_codes_left($id, $pdo));
+        auth_second_factor_set($id, null, $now, $pdo);
+        test_assert_same(null, db_value('SELECT second_factor FROM users WHERE id = ?', [$id], $pdo));
+        test_assert_throws(InvalidArgumentException::class, static fn() => auth_second_factor_set($id, 'totp', $now, $pdo));
+    },
+
+    'without a second factor auth_login_or_challenge logs in at once' => static function () use ($db, $user, $now): void {
+        $pdo = $db();
+        $id = $user($pdo, 'ada@example.com', 'x');
+        $state = sess_load(null, $now, $pdo);
+        test_assert_same('/about', auth_login_or_challenge($state, $id, '/about', $now, [], pdo: $pdo));
+        test_assert_same($id, auth_user_id($state));
+    },
+
+    'with an authenticator app the login waits for its code, once, within its time' => static function () use ($db, $user, $now): void {
+        $pdo = $db();
+        $id = $user($pdo, 'ada@example.com', 'x');
+        $secret = auth_totp_secret();
+        $codes = auth_totp_enable($id, $secret, auth_totp_code($secret, intdiv($now, 30) - 1), $now, $pdo);
+        $state = sess_load(null, $now, $pdo);
+        test_assert_same('/auth/verify', auth_login_or_challenge($state, $id, '/about', $now, [], pdo: $pdo));
+        test_assert_same(null, auth_user_id($state), 'not logged in yet');
+        test_assert_same(['user' => $id, 'factor' => 'totp', 'next' => '/about'], array_intersect_key(auth_challenge($state, $now), ['user' => 1, 'factor' => 1, 'next' => 1]));
+        test_assert_same(null, auth_challenge($state, $now + AUTH_CHALLENGE_LIFETIME), 'its time is limited');
+        test_assert_same(null, auth_challenge_verify($state, auth_totp_code($secret, intdiv($now, 30) - 1), $now, $pdo), 'the code used to turn it on');
+        test_assert_same($id, auth_challenge_verify($state, auth_totp_code($secret, intdiv($now, 30)), $now, $pdo));
+        test_assert_same(null, auth_challenge($state, $now), 'the challenge is over');
+
+        auth_login_or_challenge($state, $id, '/', $now, [], pdo: $pdo);
+        test_assert_same(null, auth_challenge_verify($state, auth_totp_code($secret, intdiv($now, 30)), $now, $pdo), 'a code works once');
+        test_assert_same($id, auth_challenge_verify($state, $codes[0], $now, $pdo), 'a recovery code works too');
+    },
+
+    'wrong codes end the challenge after AUTH_CHALLENGE_ATTEMPTS, and a disabled account never passes' => static function () use ($db, $user, $now): void {
+        $pdo = $db();
+        $id = $user($pdo, 'ada@example.com', 'x');
+        $secret = auth_totp_secret();
+        auth_totp_enable($id, $secret, auth_totp_code($secret, intdiv($now, 30) - 1), $now, $pdo);
+        $state = sess_load(null, $now, $pdo);
+        auth_login_or_challenge($state, $id, '/', $now, [], pdo: $pdo);
+        $wrong = auth_totp_code($secret, intdiv($now, 30)) === '000000' ? '111111' : '000000';
+        for ($i = 1; $i < AUTH_CHALLENGE_ATTEMPTS; $i++) {
+            test_assert_same(null, auth_challenge_verify($state, $wrong, $now, $pdo));
+            test_assert_true(auth_challenge($state, $now) !== null, "still on after $i");
+        }
+        auth_challenge_verify($state, $wrong, $now, $pdo);
+        test_assert_same(null, auth_challenge($state, $now), 'over');
+        test_assert_same(null, auth_challenge_verify($state, auth_totp_code($secret, intdiv($now, 30)), $now, $pdo), 'even with the right code');
+
+        auth_login_or_challenge($state, $id, '/', $now, [], pdo: $pdo);
+        db_run('UPDATE users SET disabled_at = 1 WHERE id = ?', [$id], $pdo);
+        test_assert_same(null, auth_challenge_verify($state, auth_totp_code($secret, intdiv($now, 30)), $now, $pdo));
+    },
+
+    'an email code is sent at the start, and the link that set a password counts as it' => static function (): void {
+        $run = test_php(
+            'require "bootstrap.php"; require "lib/migrate.php"; $pdo = db_connect(":memory:");'
+            . ' migrate_run($pdo, migrate_files(migrate_sources(config_root(), PEIRCE_MODULES)));'
+            . ' db_run("INSERT INTO users (email, password_hash, second_factor, created_at, updated_at) VALUES (?, ?, ?, 1, 1)", ["ada@example.com", "x", "email"], $pdo);'
+            . ' $s = sess_load(null, 1000, $pdo);'
+            . ' echo auth_login_or_challenge($s, 1, "/", 1000, [], pdo: $pdo), " ", json_encode(auth_user_id($s)), " ";'
+            . ' $s2 = sess_load(null, 1000, $pdo);'
+            . ' echo auth_login_or_challenge($s2, 1, "/", 1000, [], emailProven: true, pdo: $pdo), " ", json_encode(auth_user_id($s2));',
+            ['MAIL_URL' => 'log://', 'MAIL_FROM' => 'noreply@example.com', 'APP_ENV' => 'development'],
+        );
+        test_assert_same(0, $run['code'], $run['stderr']);
+        test_assert_same('/auth/verify null / 1', $run['stdout']);
+        $mail = array_last(array_filter(
+            array_map(static fn(string $l): ?array => json_decode($l, true), explode("\n", $run['stderr'])),
+            static fn(?array $e): bool => ($e['subject'] ?? null) === 'Your login code',
+        ));
+        test_assert_true($mail !== null && preg_match('/\n\d{6}\n/', $mail['text']) === 1, 'the code is in the text, not in the subject');
+    },
+
+    'auth_sessions lists the user\'s sessions, auth_end_user_sessions ends only theirs' => static function () use ($db, $user, $now): void {
+        $pdo = $db();
+        $ada = $user($pdo, 'ada@example.com', 'x');
+        $bob = $user($pdo, 'bob@example.com', 'x');
+        foreach ([[$ada, 'Firefox/1'], [$ada, 'Chrome/1'], [$bob, 'Safari/1']] as $i => [$userId, $agent]) {
+            $state = sess_load(null, $now + $i, $pdo);
+            auth_login($state, $userId, $now + $i, ['HTTP_USER_AGENT' => $agent, 'REMOTE_ADDR' => "192.0.2.$i"]);
+            sess_save($state, $now + $i, $pdo);
+        }
+        $sessions = auth_sessions($ada, $now + 5, $pdo);
+        test_assert_same(['Chrome', 'Firefox'], array_column($sessions, 'device'), 'the newest first');
+        test_assert_same(['192.0.2.1', '192.0.2.0'], array_column($sessions, 'ip'));
+        $bobs = auth_sessions($bob, $now + 5, $pdo);
+        test_assert_same(0, auth_end_user_sessions($ada, [$bobs[0]['id']], $pdo), 'not someone else\'s');
+        test_assert_same(1, auth_end_user_sessions($ada, [$sessions[1]['id'], $sessions[1]['id']], $pdo));
+        test_assert_same(['Chrome'], array_column(auth_sessions($ada, $now + 5, $pdo), 'device'));
+        test_assert_same([], auth_sessions($ada, $now + 1_000_000, $pdo), 'expired sessions are not listed');
+    },
+
     'auth_end_sessions ends the sessions of one user, or of every logged-in user, never the anonymous ones' => static function () use ($db, $user, $now): void {
         $pdo = $db();
         $ada = $user($pdo, 'ada@example.com', 'x');
@@ -352,11 +541,11 @@ return [
         $pdo = $db();
         $state = sess_load(null, $now, $pdo);
         test_assert_same(null, auth_user_email($state, $pdo), 'anonymous');
-        auth_login($state, $user($pdo, 'ada@example.com', 'x'));
+        auth_login($state, $user($pdo, 'ada@example.com', 'x'), $now, []);
         test_assert_same('ada@example.com', auth_user_email($state, $pdo));
-        auth_login($state, $user($pdo, 'off@example.com', 'x', $now));
+        auth_login($state, $user($pdo, 'off@example.com', 'x', $now), $now, []);
         test_assert_same(null, auth_user_email($state, $pdo), 'disabled');
-        auth_login($state, 999);
+        auth_login($state, 999, $now, []);
         test_assert_same(null, auth_user_email($state, $pdo), 'deleted');
     },
 
@@ -373,7 +562,7 @@ return [
     'auth_nav for a logged-in user: greeting and a log out form with CSRF' => static function () use ($db, $user, $now): void {
         $pdo = $db();
         $state = sess_load(null, $now, $pdo);
-        auth_login($state, $user($pdo, '<b>@example.com', 'x'));
+        auth_login($state, $user($pdo, '<b>@example.com', 'x'), $now, []);
         $html = auth_nav($state, $pdo);
         test_assert_contains('Hello, &lt;b&gt;@example.com', $html, 'escaped');
         test_assert_contains('<form method="post" action="/auth/logout">', $html);
@@ -402,8 +591,8 @@ return [
         test_assert_same(null, auth_user($state, $pdo));
         $id = $user($pdo, 'ada@example.com', 'x');
         db_run("UPDATE users SET role = 'admin' WHERE id = ?", [$id], $pdo);
-        auth_login($state, $id);
-        test_assert_same(['id' => $id, 'email' => 'ada@example.com', 'role' => 'admin'], auth_user($state, $pdo));
+        auth_login($state, $id, $now, []);
+        test_assert_same(['id' => $id, 'email' => 'ada@example.com', 'role' => 'admin', 'second_factor' => null], auth_user($state, $pdo));
         db_run('UPDATE users SET disabled_at = 1 WHERE id = ?', [$id], $pdo);
         test_assert_same(null, auth_user($state, $pdo), 'disabled since the login');
     },

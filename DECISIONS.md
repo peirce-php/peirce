@@ -737,3 +737,30 @@ data, logs). The ASVS text is not copied (it is CC BY-SA): each row says in our 
   more sensitive data shortens them through the environment.
 - **Open gaps**, in the TODO: multi-factor authentication (TOTP, since WebAuthn needs JavaScript in the page, D9),
   users listing and ending their own sessions, logs shipped to a separate system.
+
+## D45 — Second factor: offered by the application, chosen by the user
+
+- **Two methods, both opt-in.** `AUTH_SECOND_FACTORS` (empty by default) lists what the application offers: `'totp'`
+  (an authenticator app) and `'email'` (a code by email). Each user turns one on in their profile; a user who did is
+  always asked for it, even if the application stops offering it, so protection is never dropped silently. The
+  environment can override the list, which is also how the tests offer both.
+- **TOTP as RFC 6238 with SHA-1, 6 digits, 30 seconds**: the only combination every app supports. One step of drift
+  either way; the last step used is stored, so a code works once. The key is stored as it is: the server must compute
+  the codes.
+- **Email codes are offered, but are not a factor for ASVS** (V6.6 excludes email). They still stop someone who has
+  the password and not the mailbox, which is the common case (reused passwords). With them a password reset logs in
+  directly, since the link proves the same mailbox; with an authenticator app it does not (ASVS 6.4.3).
+- **Recovery codes instead of a fallback to email**: falling back to email would make the app no stronger than the
+  mailbox. Ten codes of 120 bits, SHA-256 at rest (enough above 112 bits, ASVS 6.5.2). Beyond them, an administrator
+  turns the factor off after checking who is asking.
+- **The QR code is drawn on the server** (`lib/qr.php`, byte mode, level M, versions 1-10): no JavaScript (D9), no
+  external service that would see the key, no dependency (D1). It is tested against an independent encoder.
+- **The pending login lives in the session** (`_challenge`, 10 minutes, 5 attempts), not logged in: nothing else to
+  store, and it is bound to that browser (ASVS 6.6.2).
+- **Sensitive changes need a recent login** (15 minutes) rather than a password field on every form: the "full
+  reauthentication" of ASVS 7.5.1 means every factor, and `/auth/confirm` reuses the login with its second step.
+  The password change keeps its current-password field too (ASVS 6.2.3).
+- **Sessions carry their device and IP from the login**, so the profile can list them; ending one needs a recent login
+  (ASVS 7.5.2). Session keys in the form are the SHA-256 stored in the database, never the tokens.
+- **Not yet: a mandatory second factor**, which ASVS 6.3.3 wants at level 2: it needs an enrolment step at the first
+  login.

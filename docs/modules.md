@@ -62,6 +62,7 @@ modules/auth/
   index.php                      routes /auth/… to the pages
   views/                         the pages, _nav.php (auth_nav()), and the emails in views/emails/
   migrations/0001_users.sql      users and auth_tokens
+  migrations/0002_second_factor.sql  second factors and recovery codes (D45)
 ```
 
 Every request under `/auth` reaches `modules/auth/index.php`, because `auth` is in `PEIRCE_MODULES`.
@@ -74,7 +75,9 @@ Every request under `/auth` reaches `modules/auth/index.php`, because `auth` is 
 | `/auth/logout` | GET, POST | GET shows a button, POST logs out: a link alone cannot log anyone out |
 | `/auth/register` | GET, POST | asks for an email and sends it a link to choose the password |
 | `/auth/password-reset` | GET, POST | the same, worded for a forgotten password |
-| `/auth/password?token=…` | GET, POST | from the email: choose the password, which creates the account or replaces its password, then logs in |
+| `/auth/password?token=…` | GET, POST | from the email: choose the password, which creates the account or replaces its password, then logs in (after the authenticator code, for a user who has one) |
+| `/auth/verify` | GET, POST | the second step of a login: the emailed code, or the authenticator's code or a recovery code (D45) |
+| `/auth/confirm?next=…` | GET, POST | a logged-in user logs in again (password, then second factor) before changing their account |
 
 Registration and password reset are one flow (D28): whoever reads the mailbox chooses the password, so an account is
 never created with an address its owner does not control. Both pages answer the same way whether or not the address
@@ -84,6 +87,33 @@ every other session of that user.
 
 Accounts created by the registration are basic users: role `user` (`AUTH_DEFAULT_ROLE`). Administrators and any other
 role come from the seeds or from whatever the application decides, never from the registration.
+
+### Second factor
+
+Two-step verification is opt-in twice (D45): the application chooses which methods to offer in `AUTH_SECOND_FACTORS`
+(empty by default), and each user turns one on in their profile.
+
+| Factor | At every login | If it is lost |
+|--------|----------------|---------------|
+| `'totp'` | the 6-digit code of an authenticator app (RFC 6238, 30 seconds, one step of drift allowed, each code once) | one of 10 single-use recovery codes, shown when the app is turned on; if those are lost too, an administrator turns the factor off with `auth_second_factor_set($id, null, time())` after checking who is asking |
+| `'email'` | a 6-digit code sent by email, valid 10 minutes | the password reset: the email link counts as the code |
+
+```php
+const AUTH_SECOND_FACTORS = ['totp', 'email'];   // in modules/auth/functions.php: both offered, the app first
+```
+
+The environment variable `AUTH_SECOND_FACTORS` overrides the constant (comma-separated, or `none`). A user who turned
+a factor on is always asked for it, even after the application stops offering it.
+
+After the password, `auth_login_or_challenge()` logs a user without a second factor in at once; the others go to
+`/auth/verify`, still logged out, with `AUTH_CHALLENGE_LIFETIME` seconds (10 minutes) and `AUTH_CHALLENGE_ATTEMPTS`
+(5) wrong codes before the login starts over. Wrong codes also count per user (`AUTH_CHALLENGE_LIMITS`: 10 in 15
+minutes). A password reset never skips an authenticator app (ASVS 6.4.3).
+
+Turning a factor on or off, like changing the password or ending sessions, needs a recent login: within
+`AUTH_REAUTH_WINDOW` seconds (15 minutes) of the last one, otherwise `/auth/confirm` asks for the password and the
+second factor again (ASVS 7.5.1). Email is not accepted by ASVS as a factor (V6.6): only `'totp'` makes a login
+two-factor in its sense; the email code still stops someone who has the password but not the mailbox.
 
 ### Account links in the navigation
 
@@ -145,13 +175,17 @@ checked.
 | `APP_URL` | required: the links in the emails are built from it, never from the `Host` header |
 | `MAIL_URL`, `MAIL_FROM` | required: registration and password reset send emails (see [mail](libraries.md#mail)) |
 | `AUTH_PWNED_URL` | optional, see above |
+| `AUTH_SECOND_FACTORS` | optional: overrides the constant, e.g. `totp,email` or `none` (see [Second factor](#second-factor)) |
 | `ADMIN_EMAIL` | read only by the seed `auth/0001_admin.php`: the first administrator (see [Seeds](seeds.md)) |
 
 ### Database
 
 ```sql
-users (id, email UNIQUE COLLATE NOCASE, password_hash, role, disabled_at, created_at, updated_at)
+users (id, email UNIQUE COLLATE NOCASE, password_hash, role, disabled_at, created_at, updated_at,
+       second_factor,                -- NULL, 'totp' or 'email'
+       totp_secret, totp_last_step)  -- the authenticator's base32 key, the last 30-second step accepted
 auth_tokens (id, email, expires_at)   -- id is the SHA-256 of the token sent by email
+auth_recovery_codes (id, user_id)     -- id is the SHA-256 of a recovery code
 ```
 
 Times are Unix timestamps. To disable an account call `auth_disable()`, which also ends its sessions; to give a role
@@ -197,10 +231,88 @@ is verified anyway, so the response time does not reveal which accounts exist, a
 
 `true` if the hash was made with other parameters or another algorithm: after a successful login, store a new hash.
 
-### `auth_login(array &$session, int $userId): void`
+### `auth_login(array &$session, int $userId, int $now, array $server): void`
 
-Calls `sess_regenerate()` (new token, against session fixation; the CSRF token is dropped too)
-and stores the user id in the session. Call it only after verifying the password.
+Calls `sess_regenerate()` (new token, against session fixation; the CSRF token is dropped too) and stores in the
+session the user id, the time of the login (`_auth_at`, see `auth_reauthenticated()`), and the device and IP address
+taken from `$server` (`$_SERVER`), which the profile lists. Call it only after verifying every factor: pages call
+`auth_login_or_challenge()`.
+
+### `auth_login_or_challenge(array &$session, int $userId, string $next, int $now, array $server, bool $emailProven = false, ?PDO $pdo = null): string`
+
+For a user whose password has just been verified: logs them in and returns `$next`, or, if they have a second factor,
+starts the challenge (`auth_challenge_start()`) and returns `/auth/verify`. Redirect to what it returns.
+`$emailProven`: the user just opened an email link, which counts as the email code (not as the authenticator's).
+
+```php
+http_redirect(auth_login_or_challenge($g_session, $userId, $next, time(), $_SERVER));
+```
+
+### `auth_reauthenticated(array $session, int $now): bool`
+
+`true` if the session logged in less than `AUTH_REAUTH_WINDOW` seconds ago. Check it before sensitive changes, and
+otherwise send the user to `/auth/confirm?next=…`.
+
+### `auth_device(string $userAgent): string`
+
+"Firefox on Linux", "Safari on iOS"…: a User-Agent in words, for the list of sessions. "A browser" when unknown.
+
+### `auth_sessions(int $userId, int $now, ?PDO $pdo = null): array`
+
+The user's live sessions, newest first: `id` (the session's key, the SHA-256 of its token: it cannot be turned back
+into the token), `created_at`, `expires_at`, `device`, `ip`.
+
+### `auth_end_user_sessions(int $userId, array $ids, ?PDO $pdo = null): int`
+
+Ends the sessions `$ids` of the user (keys from `auth_sessions()`); keys of other users are ignored. Returns how many
+ended, logs `auth.sessions.ended`.
+
+### `auth_second_factors(): array`
+
+The factors offered: `AUTH_SECOND_FACTORS`, or the environment variable of the same name. Throws for an unknown one.
+
+### `auth_second_factor_set(int $userId, ?string $factor, int $now, ?PDO $pdo = null): void`
+
+Turns the code by email on (`'email'`) or the second factor off (`null`, which also forgets the authenticator and
+its recovery codes). An authenticator is turned on with `auth_totp_enable()`.
+
+### `auth_totp_secret(): string`, `auth_totp_uri(string $secret, string $email): string`
+
+A new authenticator key (160 random bits, base32), and the `otpauth://` URI apps read from a QR code (`qr_svg()`),
+with the site's name as issuer.
+
+### `auth_totp_code(string $secret, int $step): string`, `auth_totp_match(string $secret, string $code, int $now, ?int $usedStep = null): ?int`
+
+The 6-digit code of a 30-second step (RFC 6238, HMAC-SHA1), and the step whose code `$code` is, within one step of
+`$now`, never one up to `$usedStep`.
+
+### `auth_totp_enable(int $userId, string $secret, string $code, int $now, ?PDO $pdo = null): ?array`
+
+Turns the authenticator on if `$code` is its current code, and returns the new recovery codes, to show once; `null`
+if the code is wrong.
+
+### `auth_totp_use(int $userId, string $secret, ?int $usedStep, string $code, int $now, ?PDO $pdo = null): bool`
+
+`true` if `$code` is the user's current code and unused; marks its step as used, atomically.
+
+### `auth_recovery_codes_create(int $userId, ?PDO $pdo = null): array`, `auth_recovery_code_use(int $userId, string $code, ?PDO $pdo = null): bool`, `auth_recovery_codes_left(int $userId, ?PDO $pdo = null): int`
+
+New recovery codes (`AUTH_RECOVERY_CODES`, 120 random bits each, written `abcd-efgh-…`; only their SHA-256 is
+stored), replacing the old ones; using one up (case, spaces and dashes ignored); how many are left.
+
+### `auth_challenge_start(array &$session, array $user, string $next, int $now, ?PDO $pdo = null): void`
+
+The session remembers that `$user` (`id`, `email`, `second_factor`) passed the password and where to go next; for
+`'email'` a code is sent now (`auth_challenge_send()`, which also sends a new one). The session stays logged out.
+
+### `auth_challenge(array $session, int $now): ?array`, `auth_challenge_verify(array &$session, string $code, int $now, ?PDO $pdo = null): ?int`
+
+The pending challenge, if its time is not over; checking a code against it, which returns the user id when right
+(then call `auth_login()`), counts a wrong one, and ends the challenge after `AUTH_CHALLENGE_ATTEMPTS`.
+
+### `auth_base32_encode(string $bytes): string`, `auth_base32_decode(string $text): string`
+
+RFC 4648 base32 without padding, as authenticator keys are written.
 
 ### `auth_logout(array &$session): void`
 
@@ -362,15 +474,22 @@ modules/dashboard/
   index.php           /dashboard, /dashboard/profile
   views/_layout.php   the layout of the reserved area (DASHBOARD_LAYOUT)
   views/home.php      the profile and the sections the user may open
-  views/profile.php   email, role, change of password
+  views/profile.php   email, role, password, second factor, sessions
 ```
 
 ### Profile
 
-Every logged-in user, whatever the role, sees `/dashboard/profile`: their email and role, and a form to change the
-password. The current password is required, and a wrong one counts as a failed login (`AUTH_LOGIN_LIMITS`); the new one
-passes `auth_password_errors()` (length, confirmation, email, Pwned Passwords). After the change every other session
-of the user ends and this one gets a new token.
+Every logged-in user, whatever the role, sees `/dashboard/profile`: their email, role and second factor, and their
+sessions (device, IP address, when they logged in). Within `AUTH_REAUTH_WINDOW` of a login it also lets them:
+
+- change the password: the current password is required, and a wrong one counts as a failed login
+  (`AUTH_LOGIN_LIMITS`); the new one passes `auth_password_errors()`. After the change every other session of the user
+  ends and this one gets a new token;
+- turn on a second factor among the offered ones (an authenticator app through a QR code and a first code, which then
+  shows the recovery codes once; or the code by email), make new recovery codes, turn it off;
+- log out any of their other sessions (ASVS 7.5.2).
+
+Past that time the page links to `/auth/confirm` instead, and its forms send there.
 
 ### Sections
 
