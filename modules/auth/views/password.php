@@ -32,8 +32,8 @@ if (http_method() === 'POST') {
         $now = time();
         $userId = auth_set_password($email, $password, $now);
         log_security('auth.password.set', ['user' => $userId]);
-        $target = auth_login_or_challenge($g_session, $userId, '/', $now, $_SERVER, emailProven: true);
-        flash_set($g_session, 'success', $target === '/'
+        $target = auth_login_or_challenge($g_session, $userId, auth_home(), $now, $_SERVER, emailProven: true);
+        flash_set($g_session, 'success', $target === auth_home()
             ? 'Your password has been saved and you are logged in.'
             : 'Your password has been saved. Enter the code of your authenticator app to log in.');
         http_redirect($target);

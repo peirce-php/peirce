@@ -71,7 +71,7 @@ Every request under `/auth` reaches `modules/auth/index.php`, because `auth` is 
 
 | Path | Methods | What it does |
 |------|---------|--------------|
-| `/auth/login` | GET, POST | log in with email and password; `?next=/path` (local paths only) says where to go afterwards, default `/` |
+| `/auth/login` | GET, POST | log in with email and password; `?next=/path` (local paths only) says where to go afterwards, default `auth_home()`: `/dashboard` with the dashboard module, `/` without |
 | `/auth/logout` | GET, POST | GET shows a button, POST logs out: a link alone cannot log anyone out |
 | `/auth/register` | GET, POST | asks for an email and sends it a link to choose the password |
 | `/auth/password-reset` | GET, POST | the same, worded for a forgotten password |
@@ -318,6 +318,11 @@ RFC 4648 base32 without padding, as authenticator keys are written.
 
 Deletes the session and clears its cookie (`sess_destroy()`). The logout page also sends
 `Clear-Site-Data: "cache", "storage"`, so the browser drops what it kept of the logged-in pages.
+
+### `auth_home(): string`
+
+Where a login, a password set from an email link and `/auth/confirm` land when nothing else was asked (`?next=`):
+`/dashboard` in a project with the dashboard module, otherwise `/`. Logging out always goes to `/`.
 
 ### `auth_user_id(array $session): ?int`
 

@@ -16,7 +16,7 @@ if ($user === null) {
     http_redirect('/auth/login');
 }
 $next = validate_string(http_method() === 'POST' ? $_POST : $_GET, 'next');
-$next = http_is_local_path($next) ? $next : '/';
+$next = http_is_local_path($next) ? $next : auth_home();
 
 $error = null;
 if (http_method() === 'POST') {

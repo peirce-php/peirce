@@ -220,6 +220,15 @@ function auth_logout(array &$session): void
     sess_destroy($session);
 }
 
+/**
+ * Where a login lands when the page asked for nothing else (no ?next=): the dashboard in a project that has the
+ * dashboard module, otherwise the home page.
+ */
+function auth_home(): string
+{
+    return in_array('dashboard', PEIRCE_MODULES, true) ? '/dashboard' : '/';
+}
+
 /** Id of the logged-in user, or null for an anonymous visitor. */
 function auth_user_id(array $session): ?int
 {

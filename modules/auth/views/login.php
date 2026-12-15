@@ -11,9 +11,9 @@ declare(strict_types=1);
 $g_title = 'Log in';
 $g_description = 'Log in to your account.';
 
-// Where to go afterwards: ?next=/path (forms pass it on), only local paths (no open redirect).
+// Where to go afterwards: ?next=/path (forms pass it on), only local paths (no open redirect); else auth_home().
 $next = validate_string(http_method() === 'POST' ? $_POST : $_GET, 'next');
-$next = http_is_local_path($next) ? $next : '/';
+$next = http_is_local_path($next) ? $next : auth_home();
 
 if (auth_user_id($g_session) !== null) {
     http_redirect($next);

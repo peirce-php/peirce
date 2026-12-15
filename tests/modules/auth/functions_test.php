@@ -301,6 +301,10 @@ return [
         test_assert_true(!auth_reauthenticated($session(), $now), 'an anonymous session never is');
     },
 
+    'auth_home is the dashboard when the project has it, else the home page' => static function (): void {
+        test_assert_same(in_array('dashboard', PEIRCE_MODULES, true) ? '/dashboard' : '/', auth_home());
+    },
+
     'auth_device names browser and system' => static function (): void {
         $cases = [
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0' => 'Edge on Windows',

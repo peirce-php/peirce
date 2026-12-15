@@ -133,7 +133,7 @@ return [
         $session = $open('/auth/login');
         $response = $post('/auth/login', ['email' => 'ADA@example.com', 'password' => 'a quiet morning by the river'], $session);
         test_assert_same(303, $response['status']);
-        test_assert_same('/', $response['headers']['location'] ?? null);
+        test_assert_same(auth_home(), $response['headers']['location'] ?? null);
         $cookie = $cookieOf($response);
         test_assert_true($cookie !== null && $cookie !== $session['cookie'], 'a new session token (session fixation)');
         test_assert_true($loggedIn($cookie));
@@ -147,7 +147,7 @@ return [
         $session = $open('/auth/login?next=/about');
         test_assert_contains('name="next" value="/about"', $session['response']['body']);
         test_assert_same('/about', $post('/auth/login', [...$credentials, 'next' => '/about'], $session)['headers']['location'] ?? null);
-        test_assert_same('/', $post('/auth/login', [...$credentials, 'next' => '//evil.example'], $open('/auth/login'))['headers']['location'] ?? null);
+        test_assert_same(auth_home(), $post('/auth/login', [...$credentials, 'next' => '//evil.example'], $open('/auth/login'))['headers']['location'] ?? null);
     },
 
     'a wrong password and an unknown email get the same answer' => static function () use ($clean, $user, $open, $post): void {
@@ -260,7 +260,7 @@ return [
         test_assert_contains('authenticator app', $page['response']['body']);
         test_assert_true(!str_contains($page['response']['body'], 'Send a new code'));
         $done = $post('/auth/verify', ['code' => auth_totp_code($secret, intdiv(time(), 30))], $page);
-        test_assert_same('/', $done['headers']['location'] ?? null);
+        test_assert_same(auth_home(), $done['headers']['location'] ?? null);
         test_assert_true($loggedIn((string) $cookieOf($done)));
     },
 
@@ -300,7 +300,7 @@ return [
         $askLink('/auth/password-reset', 'bob@example.com');
         $token = $tokenOf($mailTo('bob@example.com'));
         $response = $post('/auth/password', ['token' => $token, 'password' => 'another long secret phrase', 'password_confirm' => 'another long secret phrase'], $open("/auth/password?token=$token"));
-        test_assert_same('/', $response['headers']['location'] ?? null);
+        test_assert_same(auth_home(), $response['headers']['location'] ?? null);
         test_assert_true($loggedIn((string) $cookieOf($response)));
     },
 
@@ -314,7 +314,7 @@ return [
         $response = $post('/auth/confirm', ['password' => 'a quiet morning by the river', 'next' => '/dashboard/profile'], $page);
         test_assert_same('/dashboard/profile', $response['headers']['location'] ?? null);
         $again = $open('/auth/confirm', (string) $cookieOf($response));
-        test_assert_same('/', $post('/auth/confirm', ['password' => 'a quiet morning by the river', 'next' => '//evil.example'], $again)['headers']['location'] ?? null, 'local paths only');
+        test_assert_same(auth_home(), $post('/auth/confirm', ['password' => 'a quiet morning by the river', 'next' => '//evil.example'], $again)['headers']['location'] ?? null, 'local paths only');
     },
 
     'an anonymous visitor is sent away from the logout page' => static function (): void {
