@@ -107,7 +107,7 @@ function qr_codewords(string $data, int $version): array
     }
     $bits .= str_repeat('0', min(4, $capacity * 8 - strlen($bits)));
     $bits = str_pad($bits, (int) ceil(strlen($bits) / 8) * 8, '0');
-    $bytes = array_map(bindec(...), str_split($bits, 8));
+    $bytes = array_map(static fn(string $byte): int => (int) bindec($byte), str_split($bits, 8));
     for ($i = 0; count($bytes) < $capacity; $i++) {
         $bytes[] = $i % 2 === 0 ? 0xEC : 0x11;
     }

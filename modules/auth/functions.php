@@ -716,7 +716,7 @@ function auth_base32_encode(string $bytes): string
 {
     $bits = implode('', array_map(static fn(string $c): string => str_pad(decbin(ord($c)), 8, '0', STR_PAD_LEFT), str_split($bytes)));
     $bits = str_pad($bits, (int) ceil(strlen($bits) / 5) * 5, '0');
-    return implode('', array_map(static fn(string $chunk): string => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[bindec($chunk)], str_split($bits, 5)));
+    return implode('', array_map(static fn(string $chunk): string => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[(int) bindec($chunk)], str_split($bits, 5)));
 }
 
 /** The bytes of a base32 string (case, spaces and padding ignored). Throws if it is not base32. */
@@ -727,10 +727,10 @@ function auth_base32_decode(string $text): string
         throw new InvalidArgumentException('Not base32');
     }
     $bits = implode('', array_map(
-        static fn(string $c): string => str_pad(decbin(strpos('ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', $c)), 5, '0', STR_PAD_LEFT),
+        static fn(string $c): string => str_pad(decbin((int) strpos('ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', $c)), 5, '0', STR_PAD_LEFT),
         str_split($text),
     ));
-    return implode('', array_map(static fn(string $byte): string => chr(bindec($byte)), str_split(substr($bits, 0, intdiv(strlen($bits), 8) * 8), 8)));
+    return implode('', array_map(static fn(string $byte): string => chr((int) bindec($byte)), str_split(substr($bits, 0, intdiv(strlen($bits), 8) * 8), 8)));
 }
 
 /** A new authenticator key: 160 random bits in base32 (RFC 4226 recommends 160). */

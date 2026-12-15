@@ -136,6 +136,8 @@ return [
         $post('hello');
         $honeypot = $comment('hello', ['name' => 'Bot', 'body' => 'Buy', BLOG_HONEYPOT_FIELD => 'http://spam.example']);
         $page = $open('/blog/hello');
+        // Too fast whatever the machine's load: the form counts as shown a minute from now.
+        db_run("UPDATE sessions SET data = json_set(data, '$." . BLOG_FORM_SESSION_KEY . "', ?) WHERE id = ?", [time() + 60, sess_key($page['cookie'])], $db());
         $tooFast = $send('/blog/hello', $page, ['name' => 'Bot', 'body' => 'Buy']);
         foreach ([$honeypot, $tooFast] as $response) {
             test_assert_same(303, $response['status']);
