@@ -157,7 +157,7 @@ $fakeGh = static function (): array {
     $run = static function (array $args, array $env = []) use ($dir): array {
         return test_php(
             "require 'bootstrap.php'; require 'lib/migrate.php'; require 'lib/seed.php'; require 'lib/server.php'; require 'lib/cli.php';\n"
-            . 'exit(cli_main(' . var_export(['peirce', ...$args], true) . ', ' . var_export("$dir/project", true) . '));',
+            . 'exit(cli_main(' . var_export(['peirce', ...$args], true) . ', ' . var_export("$dir/project", true) . ', ' . var_export("$dir/project", true) . '));',
             ['PATH' => "$dir/bin:" . getenv('PATH'), 'FAKE_GH' => "$dir/gh", 'ENV_PRODUCTION_SHA256' => '', ...$env],
         );
     };
@@ -180,17 +180,19 @@ return [
         test_assert_contains('Unknown command: nope', $run['stderr']);
     },
 
-    'test exits with 0 when every test passes' => static function () use ($peirce, $fixtures): void {
+    'test exits with 0 when every test passes, with a line for each file as it ends' => static function () use ($peirce, $fixtures): void {
         $run = $peirce('test', $fixtures . '/passing.fixture.php');
         test_assert_same(0, $run['code']);
+        test_assert_contains('ok    tests/fixtures/passing.fixture.php  1 tests, ', $run['stdout']);
         test_assert_contains('1 tests: 1 passed, 0 failed, 0 errors', $run['stdout']);
     },
 
     'test exits with 1 on a failure and writes the report to stderr' => static function () use ($peirce, $fixtures): void {
         $run = $peirce('test', $fixtures . '/mixed.fixture.php');
         test_assert_same(1, $run['code']);
-        test_assert_same('', $run['stdout']);
+        test_assert_contains('FAIL  tests/fixtures/mixed.fixture.php  3 tests, 2 not passed', $run['stdout'], 'the progress line');
         test_assert_contains('FAIL  tests/fixtures/mixed.fixture.php › fails', $run['stderr']);
+        test_assert_contains('3 tests: 1 passed, 1 failed, 1 errors in ', $run['stderr']);
     },
 
     'dev needs the Tailwind CLI' => static function (): void {

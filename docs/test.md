@@ -25,7 +25,8 @@ return [
 ```
 
 Code before the `return` prepares data shared by the cases of the file (passed with `use`).
-Each case must be independent of the others.
+Each case must be independent of the others. Each file runs in its own process, at the same time as other files:
+a file must not depend on another one, nor on the order in which they run.
 
 ## Outcomes
 
@@ -35,7 +36,9 @@ Each case must be independent of the others.
 | `fail`  | an assertion fails (`AssertionError`)                          |
 | `error` | the case throws any other exception, or the file fails to load |
 
-For each case that does not pass, the report shows file, description, message and the line of the test.
+While the files run, `peirce test` prints a line for each one as it ends (`ok` or `FAIL`, how many tests, how long).
+At the end, for each case that does not pass, the report shows file, description, message and the line of the test,
+followed by the last lines the file's process printed (its logs), then the summary with the total time.
 Run them with [`peirce test`](cli.md#peirce-test-path).
 
 ## Assertions
@@ -135,6 +138,8 @@ Used by `peirce test`; only needed to extend the runner.
 | `test_files(array $paths): array` | sorted list of files: `*_test.php` inside directories, given files as they are |
 | `test_load(string $file): array` | loads a test file and checks its shape |
 | `test_run_case(Closure $case): array` | runs one case: `['status', 'message', 'where']` |
-| `test_run(array $files): array` | runs every case of the given files |
-| `test_report(array $results, string $root = ''): string` | text report with paths relative to `$root` |
+| `test_run(array $files): array` | runs every case of the given files, in this process |
+| `test_run_parallel(array $files, string $peirce, int $jobs, ?Closure $done = null): array` | runs each file in its own process (`$peirce test --results <json> <file>`), `$jobs` at a time; calls `$done($file, $results, $seconds)` as each one ends; results in the order of `$files`, the first failing one of a file with `output` (the last 20 lines its process printed) |
+| `test_file_results(string $file, string $json, string $log): array` | the results a file's process wrote, or one error if it ended without them |
+| `test_report(array $results, string $root = '', ?float $seconds = null): string` | text report with paths relative to `$root`, and the total time if given |
 | `test_exit_code(array $results): int` | `0` if every test passes and there is at least one, otherwise `1` |

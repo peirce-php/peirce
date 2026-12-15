@@ -20,9 +20,14 @@ function cli_main(array $argv, string $root, ?string $cwd = null): int
     $args = array_slice($argv, 2);
     $cwd ??= (string) getcwd();
 
-    $project = cli_project_root($cwd);
-    if ($command !== 'new' && !is_file($root . '/peirce.lock') && $project !== null && $project !== realpath($root)) {
-        cli_delegate($project, array_slice($argv, 1));
+    // The global peirce works on the directory it is run in: a project, or a clone of the framework (D34).
+    $here = cli_peirce_root($cwd);
+    if ($command !== 'new' && !is_file($root . '/peirce.lock') && $here !== null && $here !== realpath($root)) {
+        cli_delegate($here, array_slice($argv, 1));
+    }
+    if ($here === null && !in_array($command, ['new', 'help', '--help', '-h'], true) && !cli_inside($cwd, $root)) {
+        fwrite(STDERR, "Not inside a Peirce project: run `peirce $command` in one, or create one with `peirce new`." . PHP_EOL);
+        return 2;
     }
     // The local .env (D39): not for `test`, which must give the same result everywhere, nor for `new`, which works on
     // another directory. `dev` writes the development one if there is none.
@@ -132,16 +137,41 @@ function cli_unknown(string $command): int
 
 /**
  * `peirce test [path…]`: runs the tests (D16). With no arguments it runs the whole tests/ directory.
+ * Each file runs in its own process, as many at a time as there are CPUs, and a line on stdout tells when each one
+ * ends. `--results <file>` is how a file's process is run: its results go to <file>, as JSON.
  *
  * @param list<string> $args
  */
 function cli_test(array $args, string $root): int
 {
-    $paths = $args === [] ? [$root . '/tests'] : $args;
-    $results = $paths |> test_files(...) |> test_run(...);
+    if (($args[0] ?? '') === '--results' && isset($args[1])) {
+        $results = test_run(test_files(array_slice($args, 2)));
+        file_put_contents($args[1], json_encode($results, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
+        return test_exit_code($results);
+    }
+    $start = microtime(true);
+    $relative = static fn(string $path): string => str_starts_with($path, $root . '/') ? substr($path, strlen($root) + 1) : $path;
+    $progress = static function (string $file, array $results, float $seconds) use ($relative): void {
+        $failed = count(array_filter($results, static fn(array $r): bool => $r['status'] !== 'pass'));
+        fwrite(STDOUT, sprintf(
+            '%-4s  %s  %d tests%s, %.1f s' . PHP_EOL,
+            $failed === 0 ? 'ok' : 'FAIL',
+            $relative($file),
+            count($results),
+            $failed === 0 ? '' : ", $failed not passed",
+            $seconds,
+        ));
+    };
+    $results = test_run_parallel(test_files($args === [] ? [$root . '/tests'] : $args), $root . '/peirce', cli_cpus(), $progress);
     $exitCode = test_exit_code($results);
-    fwrite($exitCode === 0 ? STDOUT : STDERR, test_report($results, $root));
+    fwrite($exitCode === 0 ? STDOUT : STDERR, PHP_EOL . test_report($results, $root, microtime(true) - $start));
     return $exitCode;
+}
+
+/** How many CPUs this machine has (Linux and macOS), 1 if it cannot tell. */
+function cli_cpus(): int
+{
+    return max(1, (int) trim((string) shell_exec('getconf _NPROCESSORS_ONLN 2>/dev/null')));
 }
 
 /** The public keys `peirce harden` looks for in ~/.ssh when --key is not given, in this order. */
@@ -742,6 +772,31 @@ function cli_project_root(string $dir): ?string
 }
 
 /**
+ * The directory with its own `peirce` that contains $dir, or null: a project, or a clone of the framework, whose
+ * `peirce` the global one passes its commands to.
+ */
+function cli_peirce_root(string $dir): ?string
+{
+    $dir = realpath($dir);
+    while (is_string($dir)) {
+        if (is_file($dir . '/peirce') && is_file($dir . '/bootstrap.php')) {
+            return $dir;
+        }
+        $parent = dirname($dir);
+        $dir = $parent === $dir ? false : $parent;
+    }
+    return null;
+}
+
+/** Whether $dir is $root or below it. */
+function cli_inside(string $dir, string $root): bool
+{
+    $dir = realpath($dir);
+    $root = realpath($root);
+    return $dir !== false && $root !== false && ($dir === $root || str_starts_with($dir . '/', $root . '/'));
+}
+
+/**
  * Runs the project's own `peirce` with the same arguments, in place of this process: signals, exit code and
  * terminal go to it directly.
  *
@@ -961,13 +1016,12 @@ function cli_new_available_modules(string $root): array
  */
 function cli_new_refusal(string $root, string $cwd, string $name): ?string
 {
-    $framework = realpath($root);
     $here = realpath($cwd);
     return match (true) {
         is_file($root . '/peirce.lock') => '`peirce new` runs from the framework, not from a project: use the global peirce (see README.md)',
         $here === false => "Not a directory: $cwd",
-        cli_project_root($here) !== null => 'This directory is inside a Peirce project: run `peirce new` somewhere else',
-        $here === $framework || str_starts_with($here . '/', $framework . '/') => 'Run `peirce new` outside the framework\'s directory',
+        cli_inside($here, $root) => 'Run `peirce new` outside the framework\'s directory',
+        cli_peirce_root($here) !== null => 'This directory is inside a Peirce project: run `peirce new` somewhere else',
         file_exists($here . '/' . $name) => "$name already exists",
         default => null,
     };

@@ -142,6 +142,9 @@ No Composer means no PHPUnit: the runner is our own, procedural, and follows the
   no name clashes, readable descriptions in the output.
 - **Unit**: functions in `lib/` and in `functions.php` are tested directly; the test database is SQLite
   in memory or a temporary file, chosen through an environment variable as in production (12-factor).
+- **Processes**: each test file runs in its own process, as many at a time as there are CPUs (`test_run_parallel()`):
+  the run is faster, a line tells as each file ends, and a file's logs, its test server and its memoized state stay
+  with it. Its logs are shown only when it fails.
 - **Integration**: pages and modules are tested with real HTTP requests to FrankenPHP
   (status, security headers and CSP, htmx fragment versus page with layout, CSRF on non-GET methods).
   The test server uses the same `Caddyfile.dev` on `http://127.0.0.1:<free port>` without the admin API
@@ -542,7 +545,10 @@ The four Lighthouse items left from D13.
 - **The global `peirce` passes commands to the project, as `rails` does**: run inside a project (a directory with
   `peirce.lock`, or below one), every command but `new` is run by the project's own `./peirce` (`pcntl_exec()`, so
   signals and the exit code go straight to it). Outside a project the global `peirce` works on its own directory, the
-  framework's clone. `new` refuses to run from a project, inside a project, inside the framework's directory, or onto
+  framework's clone. *Amended:* the global `peirce` works on the directory it is run in, never on a clone the developer
+  is not in. Inside another clone of the framework (its own `peirce` and `bootstrap.php`) it passes the commands to
+  that clone's `peirce`, as for a project: `peirce test` in a working copy ran the tests of `~/.peirce`, an older
+  version without its CSS, and reported 92 errors that were not there. Outside both only `new` and `help` work. `new` refuses to run from a project, inside a project, inside the framework's directory, or onto
   an existing path.
 - **The CSS is built by `new`** with Tailwind, when it is in the `PATH`: every page links `public/css/style.css`
   (`view_asset()`), so without it every page is a 500. For the same reason the test server refuses to start without it,

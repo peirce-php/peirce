@@ -188,11 +188,88 @@ function test_run(array $files): array
 }
 
 /**
+ * Runs each file in its own process (`$peirce test --results`), $jobs at a time: a file's logs and state stay in its
+ * process, and the files do not wait for one another. $done is called as each file ends, with its results and the
+ * seconds it took. The results come back in the order of $files. What a file's process printed (its logs) is kept,
+ * as `output` of its first result that does not pass, only when something fails.
+ *
+ * @param list<string> $files
+ * @param ?Closure(string, list<array<string, string>>, float): void $done
+ * @return list<array{file: string, name: string, status: 'pass'|'fail'|'error', message: string, where: string, output?: string}>
+ */
+function test_run_parallel(array $files, string $peirce, int $jobs, ?Closure $done = null): array
+{
+    $dir = sys_get_temp_dir() . '/peirce-test-run-' . bin2hex(random_bytes(6));
+    mkdir($dir, 0700);
+    try {
+        $queue = $files;
+        $running = [];
+        $results = [];
+        while ($queue !== [] || $running !== []) {
+            while ($queue !== [] && count($running) < max(1, $jobs)) {
+                $i = (int) array_key_first($queue);
+                $file = $queue[$i];
+                unset($queue[$i]);
+                $process = proc_open(
+                    [PHP_BINARY, 'php-cli', $peirce, 'test', '--results', "$dir/$i.json", $file], // PHP_BINARY is frankenphp
+                    [0 => ['file', '/dev/null', 'r'], 1 => ['file', "$dir/$i.log", 'a'], 2 => ['file', "$dir/$i.log", 'a']],
+                    $pipes,
+                );
+                $running[$i] = ['process' => $process, 'file' => $file, 'start' => microtime(true)];
+            }
+            foreach ($running as $i => $run) {
+                if (proc_get_status($run['process'])['running']) {
+                    continue;
+                }
+                proc_close($run['process']);
+                unset($running[$i]);
+                $results[$i] = test_file_results($run['file'], "$dir/$i.json", "$dir/$i.log");
+                if ($done !== null) {
+                    $done($run['file'], $results[$i], microtime(true) - $run['start']);
+                }
+            }
+            if ($running !== []) {
+                usleep(20_000);
+            }
+        }
+        ksort($results);
+        return array_merge(...array_values($results));
+    } finally {
+        test_remove_dir($dir);
+    }
+}
+
+/** Lines of a file's output kept in the report when it fails. */
+const TEST_OUTPUT_LINES = 20;
+
+/**
+ * The results a file's process wrote to $json, with the end of its output ($log) on the first one that does not pass;
+ * a single error if the process ended without writing them.
+ *
+ * @return list<array{file: string, name: string, status: 'pass'|'fail'|'error', message: string, where: string, output?: string}>
+ */
+function test_file_results(string $file, string $json, string $log): array
+{
+    $output = is_file($log)
+        ? implode("\n", array_slice(explode("\n", rtrim((string) file_get_contents($log))), -TEST_OUTPUT_LINES))
+        : '';
+    if (!is_file($json)) {
+        return [['file' => $file, 'name' => '(the test process)', 'status' => 'error', 'message' => 'The process ended without results', 'where' => '', 'output' => $output]];
+    }
+    $results = json_decode((string) file_get_contents($json), true, flags: JSON_THROW_ON_ERROR);
+    $failed = array_find_key($results, static fn(array $r): bool => $r['status'] !== 'pass');
+    if ($failed !== null && $output !== '') {
+        $results[$failed]['output'] = $output;
+    }
+    return $results;
+}
+
+/**
  * Text report: details of the failures and a final summary.
  *
  * @param list<array{file: string, name: string, status: 'pass'|'fail'|'error', message: string, where: string}> $results
  */
-function test_report(array $results, string $root = ''): string
+function test_report(array $results, string $root = '', ?float $seconds = null): string
 {
     $relative = static fn(string $path): string =>
         $root !== '' && str_starts_with($path, $root . '/') ? substr($path, strlen($root) + 1) : $path;
@@ -209,6 +286,12 @@ function test_report(array $results, string $root = ''): string
         if ($result['where'] !== '') {
             $lines[] = '      at ' . $relative($result['where']);
         }
+        if (($result['output'] ?? '') !== '') {
+            $lines[] = '      output of the file (last lines):';
+            foreach (explode("\n", $result['output']) as $line) {
+                $lines[] = '        ' . $line;
+            }
+        }
         $lines[] = '';
     }
     $lines[] = sprintf(
@@ -217,7 +300,7 @@ function test_report(array $results, string $root = ''): string
         $counts['pass'],
         $counts['fail'],
         $counts['error'],
-    );
+    ) . ($seconds === null ? '' : sprintf(' in %.1f s', $seconds));
     return implode(PHP_EOL, $lines) . PHP_EOL;
 }
 

@@ -165,15 +165,42 @@ return [
         test_assert_true(is_file($dir . '/shop/shop.sqlite'), 'the project\'s database');
     },
 
+    'the global peirce passes its commands to a clone of the framework, and outside any refuses them' => static function () use ($run, $tempDir): void {
+        $dir = $tempDir();
+        mkdir("$dir/clone/tests", 0700, true);
+        file_put_contents("$dir/clone/peirce", '<?php echo "the clone runs: " . implode(" ", array_slice($argv, 1));');
+        file_put_contents("$dir/clone/bootstrap.php", '<?php');
+        $inside = $run([PHP_BINARY, 'php-cli', config_root() . '/peirce', 'test', 'tests'], "$dir/clone/tests");
+        test_assert_same('the clone runs: test tests', $inside['stdout'], $inside['stderr']);
+
+        $outside = $run([PHP_BINARY, 'php-cli', config_root() . '/peirce', 'test'], $dir);
+        test_assert_same(2, $outside['code']);
+        test_assert_contains('Not inside a Peirce project', $outside['stderr']);
+        test_assert_same(0, $run([PHP_BINARY, 'php-cli', config_root() . '/peirce', 'help'], $dir)['code'], 'help works anywhere');
+        test_assert_contains('inside a Peirce project', $run([PHP_BINARY, 'php-cli', config_root() . '/peirce', 'new', 'app', '--local'], "$dir/clone")['stderr'], 'no project inside a clone');
+    },
+
     'generated projects pass their own tests, each module in the smallest project that has it' => static function () use ($new, $run, $tempDir): void {
         $dir = $tempDir();
+        // The four suites run at the same time: one after the other they would take most of the whole run.
+        $running = [];
         foreach (['core' => [], 'auth' => ['auth'], 'dashboard' => ['dashboard'], 'blog' => ['blog']] as $name => $with) {
             $created = $new($dir, "p-$name", ...($with === [] ? [] : ['--with', implode(',', $with)]));
             test_assert_same(0, $created['code'], $created['stderr']);
             $paths = $with === [] ? ['tests'] : ['tests/views', "tests/modules/$name"];
-            $tests = $run([PHP_BINARY, 'php-cli', './peirce', 'test', ...$paths], "$dir/p-$name");
-            test_assert_same(0, $tests['code'], "p-$name: " . $tests['stdout'] . $tests['stderr']);
-            test_assert_contains(' 0 failed, 0 errors', $tests['stdout'], "p-$name");
+            $running[$name] = proc_open(
+                [PHP_BINARY, 'php-cli', './peirce', 'test', ...$paths],
+                [0 => ['file', '/dev/null', 'r'], 1 => ['file', "$dir/$name.out", 'w'], 2 => ['file', "$dir/$name.err", 'w']],
+                $pipes,
+                "$dir/p-$name",
+                array_diff_key(getenv(), ['DB_PATH' => true]), // projects use their own <name>.sqlite
+            );
+        }
+        foreach ($running as $name => $process) {
+            $code = proc_close($process);
+            $stdout = (string) file_get_contents("$dir/$name.out");
+            test_assert_same(0, $code, "p-$name: " . $stdout . file_get_contents("$dir/$name.err"));
+            test_assert_contains(' 0 failed, 0 errors', $stdout, "p-$name");
         }
     },
 

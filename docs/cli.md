@@ -73,8 +73,9 @@ it. It warns when FrankenPHP is not in the `PATH`: `peirce` runs on it.
 
 The framework is installed by cloning it and linking its `peirce` into the `PATH` (D34), which `install.sh` does. Run inside a project (the
 directory with `peirce.lock`, or any directory below it), the global `peirce` passes every command but `new` to the
-project's own `./peirce`, so `peirce dev` and `./peirce dev` are the same there. Elsewhere it works on the framework's
-directory.
+project's own `./peirce`, so `peirce dev` and `./peirce dev` are the same there. It does the same inside another clone
+of the framework (a directory with its own `peirce` and `bootstrap.php`), so `peirce test` in a clone tests that clone.
+Outside both, only `new` and `help` work: the other commands answer `Not inside a Peirce project` and exit with `2`.
 
 ### `peirce dev`
 
@@ -185,8 +186,17 @@ Accepts directories (searched recursively) and files, even without the `_test.ph
 ./peirce test tests/lib/db_test.php
 ```
 
-If every test passes it prints the summary to stdout; otherwise it prints the failure details
-and the summary to stderr and exits with `1`. See [Tests](test.md).
+Each file runs in its own process, as many at a time as the machine has CPUs, and a line on stdout tells as each one
+ends: `ok` or `FAIL`, how many tests, how long. A file's logs stay with its process: they are shown only, in the
+report, for the files that fail. If every test passes it prints the summary to stdout; otherwise it prints the failure
+details and the summary to stderr and exits with `1`. See [Tests](test.md).
+
+```
+ok    tests/lib/qr_test.php  6 tests, 0.1 s
+FAIL  tests/lib/db_test.php  16 tests, 1 not passed, 0.3 s
+…
+418 tests: 417 passed, 1 failed, 0 errors in 43.8 s
+```
 
 ### `peirce help`
 

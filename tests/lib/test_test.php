@@ -88,6 +88,31 @@ return [
         test_assert_same('(loading the file)', $results[3]['name']);
     },
 
+    'test_run_parallel runs each file in its own process and keeps the order of the files' => static function () use ($fixtures): void {
+        $ended = [];
+        $results = test_run_parallel(
+            [$fixtures . '/mixed.fixture.php', $fixtures . '/passing.fixture.php', $fixtures . '/logs.fixture.php', $fixtures . '/dies.fixture.php'],
+            config_root() . '/peirce',
+            3,
+            static function (string $file, array $results, float $seconds) use (&$ended): void {
+                $ended[basename($file)] = count($results);
+            },
+        );
+        test_assert_same(['pass', 'fail', 'error', 'pass', 'fail', 'error'], array_column($results, 'status'));
+        ksort($ended);
+        test_assert_same(['dies.fixture.php' => 1, 'logs.fixture.php' => 1, 'mixed.fixture.php' => 3, 'passing.fixture.php' => 1], $ended, 'one call per file');
+        test_assert_same('a log line of the failing file', $results[4]['output'], 'the output of a failing file is kept');
+        test_assert_true(!isset($results[3]['output']), 'not for a passing one');
+        test_assert_same('(the test process)', $results[5]['name']);
+        test_assert_contains('dying before any test', $results[5]['output']);
+    },
+
+    'test_report shows the output of a failing file and the time' => static function (): void {
+        $report = test_report([['file' => 'a_test.php', 'name' => 'x', 'status' => 'fail', 'message' => 'm', 'where' => '', 'output' => "one\ntwo"]], '', 1.5);
+        test_assert_contains("output of the file (last lines):\n        one\n        two", $report);
+        test_assert_contains('1 tests: 0 passed, 1 failed, 0 errors in 1.5 s', $report);
+    },
+
     'test_report shows failures and the summary, with relative paths' => static function () use ($fixtures): void {
         $report = test_report(test_run([$fixtures . '/mixed.fixture.php']), dirname($fixtures));
         test_assert_contains('FAIL  fixtures/mixed.fixture.php › fails', $report);
