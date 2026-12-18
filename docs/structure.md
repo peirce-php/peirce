@@ -90,7 +90,9 @@ Both the front controller and the CLI use it, so it never assumes an HTTP reques
 ## Contract between front controller and pages
 
 Pages and modules are included with `require` and share the front controller's scope.
-Variables of this scope have the `g_` prefix:
+Variables created by the front controller and shared with pages and modules have the `g_` prefix:
+seeing one in a module means it is defined outside it. Use each one only as the table says (read, write,
+or through functions); a module or page never creates `g_` variables of its own.
 
 | Variable | Access | Content |
 |----------|--------|---------|

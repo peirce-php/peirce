@@ -7,7 +7,7 @@ declare(strict_types=1);
  * each path is matched exactly, anything else is a 404. Pages share the front controller's scope ($g_*).
  */
 
-$g_page = match ($g_route) {
+$view = match ($g_route) {
     '/auth/login' => 'login.php',
     '/auth/logout' => 'logout.php',
     '/auth/register' => 'register.php',
@@ -18,9 +18,9 @@ $g_page = match ($g_route) {
     default => null,
 };
 
-if ($g_page === null) {
+if ($view === null) {
     http_response_code(404);
     require $g_viewDir . '404.php';
 } else {
-    require __DIR__ . '/views/' . $g_page;
+    require __DIR__ . '/views/' . $view;
 }

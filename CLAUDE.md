@@ -114,8 +114,10 @@ or from the environment.
 
 ### Contract between front controller and modules/pages
 
-Files included via `require` share the scope of `public/index.php`. Variables of this scope
-have the `g_` prefix, so they are recognizable as globals wherever they appear.
+Files included via `require` share the scope of `public/index.php`. Variables created by the front controller and
+shared with pages and modules have the `g_` prefix: seeing one in a module means it is defined outside it.
+Use each one only as described below (read, write, or through functions); a module or page never creates
+`g_` variables of its own (a module routes with a local `$view`).
 Pages and modules can read `$g_viewDir`, `$g_route` (path without query string), `$g_module` (the module serving
 the request, `null` for core pages) and `$g_hxRequest`
 (true if only the fragment must be sent, see `http_wants_fragment()`), must set `$g_title` and `$g_description`
