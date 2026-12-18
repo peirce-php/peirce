@@ -52,7 +52,7 @@ function blog_comments_mode(): string
 /**
  * true if $user (null: anonymous) may comment with $mode.
  *
- * @param array{id: int, email: string, role: ?string}|null $user
+ * @param array{id: int, email: string, role: ?string, second_factor: ?string}|null $user
  */
 function blog_can_comment(string $mode, ?array $user): bool
 {
@@ -438,7 +438,7 @@ function blog_comment_is_spam(array $input, ?int $formAt, int $now): bool
 /**
  * Status of a new comment: anonymous comments, and comments with too many links, wait for moderation.
  *
- * @param array{id: int, email: string, role: ?string}|null $user
+ * @param array{id: int, email: string, role: ?string, second_factor: ?string}|null $user
  */
 function blog_comment_status(?array $user, string $body): string
 {

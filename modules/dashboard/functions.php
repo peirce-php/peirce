@@ -52,7 +52,7 @@ function dashboard_links(array $modules, string $route, array $policy, ?string $
  * - with $permission, a role without it (AUTH_POLICY) gets 403. A module's section passes
  *   dashboard_permission('<module>'); pages for every logged-in user (the profile) pass nothing.
  *
- * @return array{id: int, email: string, role: ?string}
+ * @return array{id: int, email: string, role: ?string, second_factor: ?string}
  */
 function dashboard_require(array $session, string $route, ?string $permission = null, ?PDO $pdo = null): array
 {
